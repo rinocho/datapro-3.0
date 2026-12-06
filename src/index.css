@@ -1,0 +1,146 @@
+@import "tailwindcss";
+
+:root {
+  --dos-bg: #0000aa;
+  --dos-bg-dark: #000080;
+  --dos-bg-panel: #000088;
+  --dos-cyan: #00aaaa;
+  --dos-cyan-bright: #55ffff;
+  --dos-yellow: #ffff55;
+  --dos-white: #ffffff;
+  --dos-green: #55ff55;
+  --dos-red: #ff5555;
+  --dos-gray: #aaaaaa;
+  --dos-black: #000000;
+}
+
+* {
+  box-sizing: border-box;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  transition: none !important;
+  animation: none !important;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background-color: var(--dos-bg);
+  color: var(--dos-white);
+  font-family: Consolas, "Courier New", "Lucida Console", Monaco, monospace;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: none;
+  overflow: hidden;
+}
+
+/* Custom DOS scrollbar */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: #000080;
+  border-left: 1px solid #00aaaa;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #00aaaa;
+  border: 1px solid #ffffff;
+}
+
+input,
+select,
+textarea {
+  background-color: #000000;
+  color: #ffff55;
+  border: 1px solid #00aaaa;
+  font-family: Consolas, "Courier New", monospace;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  background-color: #000000;
+  color: #55ffff;
+  border-color: #ffff55;
+  outline: 1px solid #ffff55;
+}
+
+button:focus-visible {
+  outline: 2px solid #ffff55;
+  outline-offset: 1px;
+}
+
+/* Authentic DOS Double/Single Borders */
+.dos-box {
+  border: 2px solid #00aaaa;
+  background-color: #0000aa;
+}
+
+.dos-box-inner {
+  border: 1px solid #55ffff;
+  background-color: #000080;
+}
+
+.dos-selected-row {
+  background-color: #00aaaa !important;
+  color: #000000 !important;
+  font-weight: bold;
+}
+
+.dos-selected-row td,
+.dos-selected-row span {
+  color: #000000 !important;
+}
+
+/* Print-only clean isolation */
+#print-root {
+  display: none;
+}
+
+@media print {
+  @page {
+    margin: 4mm;
+  }
+
+  html,
+  body,
+  #root {
+    background: #ffffff !important;
+    color: #000000 !important;
+    height: auto !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .no-print,
+  #dos-shell {
+    display: none !important;
+  }
+
+  #print-root {
+    display: block !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-family: Consolas, "Courier New", monospace !important;
+    width: 100% !important;
+  }
+
+  #print-root * {
+    color: #000000 !important;
+    background-color: transparent !important;
+    border-color: #000000 !important;
+  }
+
+  #print-root .print-barcode-bar {
+    background-color: #000000 !important;
+  }
+}

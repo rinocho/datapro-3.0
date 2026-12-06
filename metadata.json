@@ -1,0 +1,6 @@
+{
+  "name": "DataPro 2.0 - Sistema ERP y POS Administrativo",
+  "description": "Sistema ERP y Punto de Venta (POS) universal de alto rendimiento inspirado en DataPro MS-DOS, adaptable a supermercados, bodegas, ferreterias y comercio general con navegacion 100% por teclado, activacion modular de funciones e impresion limpia.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
