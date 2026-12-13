@@ -19,6 +19,7 @@ import { PrintArea } from './components/PrintArea';
 import { PurchasesModule } from './components/PurchasesModule';
 import { UsersModule } from './components/UsersModule';
 import { BUSINESS_PROFILES } from './data/presets';
+import { fetchAllFromCapiBiker } from './services/capibikerSync';
 import { dataRepository } from './services/storage';
 import {
   AppDatabase,
@@ -166,6 +167,8 @@ export default function App() {
   const escHandlerRef = useRef<(() => boolean) | null>(null);
   const menuContainerRef = useRef<HTMLDivElement>(null);
   const menuListRef = useRef<HTMLDivElement>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
 
   const updateDb = useCallback((updater: (prev: AppDatabase) => AppDatabase) => {
     setDb((prev) => {
@@ -173,6 +176,71 @@ export default function App() {
       dataRepository.saveDatabaseSync(next);
       return next;
     });
+  }, []);
+
+  const syncCapiBiker = useCallback(async () => {
+    setSyncing(true);
+    setSyncError(null);
+    try {
+      const snapshot = await fetchAllFromCapiBiker(db);
+      updateDb((prev) => {
+        const localSuppliers = prev.thirdParties.filter((t) => t.type === 'Proveedor');
+        const defaultWalkin =
+          prev.thirdParties.find((t) => t.id === 'c-0') ?? {
+            id: 'c-0',
+            type: 'Cliente' as const,
+            rif: 'V-00000000-0',
+            name: 'CONSUMIDOR FINAL / MOSTRADOR',
+            phone: '',
+            address: '',
+            creditLimitUsd: 0,
+          };
+        const mergedClients = [
+          defaultWalkin,
+          ...snapshot.clients.filter((c) => c.rif !== defaultWalkin.rif),
+        ];
+
+        const remoteInvNums = new Set(snapshot.invoices.map((i) => i.number));
+        const localOnlyInvoices = prev.invoices.filter(
+          (i) => !i.id.startsWith('sb-v-') && !remoteInvNums.has(i.number)
+        );
+
+        const remotePurIds = new Set(snapshot.purchases.map((p) => p.id));
+        const localOnlyPurchases = prev.purchases.filter(
+          (p) => !p.id.startsWith('sb-pur-') && !remotePurIds.has(p.id)
+        );
+
+        const nextCompany =
+          prev.config.companyName === 'COMERCIAL DATAPRO, C.A.' ||
+          prev.config.companyName === 'REPUESTOS Y PARTES UNIVERSALES, C.A.'
+            ? 'CAPIBIKER 1.0'
+            : prev.config.companyName;
+
+        return {
+          ...prev,
+          config: {
+            ...prev.config,
+            companyName: nextCompany,
+            catalogUrl: prev.config.catalogUrl || 'https://capi-biker-1-0.pages.dev/',
+            r2PublicUrl: prev.config.r2PublicUrl || 'https://pub-5f6f58dadb034907ab52f2fda882d049.r2.dev',
+          },
+          products: snapshot.products,
+          thirdParties: [...mergedClients, ...localSuppliers],
+          invoices: [...snapshot.invoices, ...localOnlyInvoices],
+          purchases: [...snapshot.purchases, ...localOnlyPurchases],
+          webOrders: snapshot.webOrders,
+        };
+      });
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Error al sincronizar con CapiBiker');
+    } finally {
+      setSyncing(false);
+    }
+  }, [db, updateDb]);
+
+  useEffect(() => {
+    void syncCapiBiker();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Clock tick
@@ -351,6 +419,9 @@ export default function App() {
         } else if (e.key.toUpperCase() === 'U' && db.config.features.userRoles) {
           e.preventDefault();
           setCurrentUser(null);
+        } else if (e.key.toUpperCase() === 'S') {
+          e.preventDefault();
+          void syncCapiBiker();
         } else {
           const upper = e.key.toUpperCase();
           const matched = visibleMenu.find(
@@ -551,6 +622,19 @@ export default function App() {
                         [F10] ACTIVAR / DESACTIVAR FUNCIONES
                       </button>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => void syncCapiBiker()}
+                      disabled={syncing}
+                      className="mt-1 w-full border border-[#55FF55] bg-[#004400] py-1.5 font-bold text-[#55FF55] disabled:opacity-50"
+                    >
+                      {syncing ? 'SINCRONIZANDO CAPIBIKER...' : '[S] SINCRONIZAR CAPIBIKER 1.0'}
+                    </button>
+                    {syncError && (
+                      <div className="border border-[#FF5555] bg-[#660000] px-2 py-1 text-[11px] text-[#FFFF55]">
+                        {syncError}
+                      </div>
+                    )}
                     {f.userRoles && (
                       <button
                         type="button"
@@ -571,6 +655,7 @@ export default function App() {
               db={db}
               currentUser={currentUser}
               onUpdateDb={updateDb}
+              onSyncCapiBiker={syncCapiBiker}
               onPrint={triggerPrint}
               onOpenProductSearch={(cb) => setProductSearchCb(() => cb)}
               onOpenClientSearch={(cb) => setThirdPartyModal({ type: 'Cliente', cb })}
@@ -582,6 +667,9 @@ export default function App() {
               }}
               registerF5Handler={(fn) => {
                 f5HandlerRef.current = fn;
+              }}
+              registerF6Handler={(fn) => {
+                f6HandlerRef.current = fn;
               }}
               registerEscHandler={(fn) => {
                 escHandlerRef.current = fn;
@@ -608,6 +696,7 @@ export default function App() {
             <PurchasesModule
               db={db}
               onUpdateDb={updateDb}
+              onSyncCapiBiker={syncCapiBiker}
               onOpenProductSearch={(cb) => setProductSearchCb(() => cb)}
               onOpenSupplierSearch={(cb) => setThirdPartyModal({ type: 'Proveedor', cb })}
               registerF2Handler={(fn) => {
@@ -618,6 +707,9 @@ export default function App() {
               }}
               registerF5Handler={(fn) => {
                 f5HandlerRef.current = fn;
+              }}
+              registerEscHandler={(fn) => {
+                escHandlerRef.current = fn;
               }}
             />
           )}
@@ -687,6 +779,9 @@ export default function App() {
             <ConfigModule
               db={db}
               onUpdateDb={updateDb}
+              onSyncCapiBiker={syncCapiBiker}
+              syncing={syncing}
+              syncError={syncError}
               onOpenFeatures={() => setActiveModule('features')}
               onResetAll={async () => {
                 const fresh = await dataRepository.resetDatabase();

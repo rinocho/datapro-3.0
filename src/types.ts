@@ -67,26 +67,35 @@ export interface SystemConfig {
   ivaRate: number;
   nextInvoiceNumber: number;
   activeRegisterId: string;
+  catalogUrl?: string;
+  r2PublicUrl?: string;
   features: FeatureFlags;
 }
 
 export interface Product {
   id: string;
+  remoteId?: number;
   code: string;
-  reference: string;
+  reference: string; // marca
+  model?: string;
   category: string;
   location: string;
   unit: UnitType;
   description: string;
   costUsd: number;
-  priceUsd: number;
+  listPriceUsd?: number; // lista_d
+  wholesalePriceUsd?: number; // venta_m
+  priceUsd: number; // venta_d
   taxExempt: boolean;
   stock: number;
   minStock: number;
+  imageKey?: string; // R2 key e.g. product/CODE.webp
+  active?: boolean; // visible en catalogo web CapiBiker
 }
 
 export interface ThirdParty {
   id: string;
+  remoteId?: string;
   type: 'Cliente' | 'Proveedor';
   rif: string;
   name: string;
@@ -138,17 +147,24 @@ export interface PurchaseLine {
   description: string;
   qty: number;
   costUsd: number;
+  listPriceUsd?: number;
+  wholesalePriceUsd?: number;
+  retailPriceUsd?: number;
   subtotalUsd: number;
 }
 
 export interface Purchase {
   id: string;
+  remoteId?: number;
   supplierInvoice: string;
   date: string;
   supplierId: string;
   supplierRif: string;
   supplierName: string;
   condition: PaymentCondition;
+  paid?: boolean;
+  paymentMethod?: string;
+  status?: 'borrador' | 'procesada';
   exchangeRate: number;
   ivaRate: number;
   baseUsd: number;
@@ -156,6 +172,26 @@ export interface Purchase {
   totalUsd: number;
   totalBs: number;
   lines: PurchaseLine[];
+}
+
+export interface WebOrderItem {
+  id: string;
+  productId?: number;
+  code: string;
+  name: string;
+  priceUsd: number;
+  qty: number;
+}
+
+export interface WebOrder {
+  id: string;
+  doc: string;
+  customerName: string;
+  phone: string;
+  totalUsd: number;
+  status: string;
+  createdAt: string;
+  items: WebOrderItem[];
 }
 
 export interface AccountPayment {
@@ -312,4 +348,5 @@ export interface AppDatabase {
   users: UserAccount[];
   invoiceTemplates: InvoiceTemplate[];
   labelTemplates: LabelTemplate[];
+  webOrders?: WebOrder[];
 }

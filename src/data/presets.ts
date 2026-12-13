@@ -110,7 +110,7 @@ export const BUSINESS_PROFILES: Record<
   repuestos: {
     label: 'Repuestos y Autopartes',
     description: 'Control por codigo OEM, marca, ubicacion en estante y facturacion dual.',
-    defaultCompany: 'REPUESTOS Y PARTES UNIVERSALES, C.A.',
+    defaultCompany: 'CAPIBIKER 1.0',
     recommendedFlags: {
       multiCashRegister: true,
       purchases: true,
@@ -199,11 +199,11 @@ export function getPresetProducts(profile: BusinessProfileId): Product[] {
 }
 
 export function createInitialDatabase(): AppDatabase {
-  const defaultProfile: BusinessProfileId = 'general';
+  const defaultProfile: BusinessProfileId = 'repuestos';
   const profileInfo = BUSINESS_PROFILES[defaultProfile];
 
   const config: SystemConfig = {
-    companyName: profileInfo.defaultCompany,
+    companyName: 'CAPIBIKER 1.0',
     rif: 'J-40125896-3',
     address: 'AV. PRINCIPAL LOCAL 14, ZONA COMERCIAL',
     phone: '0212-555-0190',
@@ -212,8 +212,10 @@ export function createInitialDatabase(): AppDatabase {
     secondaryCurrencySymbol: 'Bs.',
     exchangeRate: 52.50,
     ivaRate: 16,
-    nextInvoiceNumber: 1004,
+    nextInvoiceNumber: 1,
     activeRegisterId: 'caja-01',
+    catalogUrl: 'https://capi-biker-1-0.pages.dev/',
+    r2PublicUrl: 'https://pub-5f6f58dadb034907ab52f2fda882d049.r2.dev',
     features: {
       multiCashRegister: true,
       purchases: true,
@@ -560,5 +562,6 @@ export function createInitialDatabase(): AppDatabase {
     users,
     invoiceTemplates,
     labelTemplates,
+    webOrders: [],
   };
 }

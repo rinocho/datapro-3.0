@@ -7,6 +7,9 @@ import { handleFormEnterNavigation } from '../utils/keyboard';
 interface ConfigModuleProps {
   db: AppDatabase;
   onUpdateDb: (updater: (prev: AppDatabase) => AppDatabase) => void;
+  onSyncCapiBiker: () => Promise<void>;
+  syncing: boolean;
+  syncError: string | null;
   onResetAll: () => void;
   onOpenFeatures: () => void;
 }
@@ -16,6 +19,9 @@ const CONFIG_TABS: Array<'general' | 'tpl_inv' | 'tpl_lbl'> = ['general', 'tpl_i
 export const ConfigModule: React.FC<ConfigModuleProps> = ({
   db,
   onUpdateDb,
+  onSyncCapiBiker,
+  syncing,
+  syncError,
   onResetAll,
   onOpenFeatures,
 }) => {
@@ -281,12 +287,46 @@ export const ConfigModule: React.FC<ConfigModuleProps> = ({
                   className="w-full px-2 py-1 text-right font-bold"
                 />
               </div>
+              <div>
+                <label className="block text-[#55FFFF]">CATALOGO PARALELO (WEB)</label>
+                <input
+                  value={formCfg.catalogUrl ?? 'https://capi-biker-1-0.pages.dev/'}
+                  onChange={(e) => setFormCfg({ ...formCfg, catalogUrl: e.target.value })}
+                  className="w-full px-2 py-1"
+                />
+              </div>
+              <div>
+                <label className="block text-[#55FFFF]">URL PUBLICA IMAGENES R2</label>
+                <input
+                  value={formCfg.r2PublicUrl ?? 'https://pub-5f6f58dadb034907ab52f2fda882d049.r2.dev'}
+                  onChange={(e) => setFormCfg({ ...formCfg, r2PublicUrl: e.target.value })}
+                  className="w-full px-2 py-1"
+                />
+              </div>
             </div>
-            <div className="flex justify-end pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void onSyncCapiBiker()}
+                  disabled={syncing}
+                  className="border border-[#55FFFF] bg-[#000080] px-3 py-1 font-bold text-[#55FFFF] disabled:opacity-50"
+                >
+                  {syncing ? 'SINCRONIZANDO...' : 'SINCRONIZAR CON CAPIBIKER 1.0'}
+                </button>
+                <span className="text-[11px] text-[#AAAAAA]">
+                  PROD: {db.products.length} | CLI: {db.thirdParties.filter((t) => t.type === 'Cliente').length} | PED.WEB: {db.webOrders?.length ?? 0}
+                </span>
+              </div>
               <button type="submit" className="border border-[#55FF55] bg-[#00AA00] px-4 py-1 font-bold text-black">
                 GUARDAR CONFIGURACION
               </button>
             </div>
+            {syncError && (
+              <div className="border border-[#FF5555] bg-[#660000] px-2 py-1 text-[#FFFF55]">
+                {syncError}
+              </div>
+            )}
           </form>
 
           <div className="dos-box flex flex-col justify-between p-3 lg:col-span-5">

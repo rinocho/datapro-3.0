@@ -42,6 +42,7 @@ export const dataRepository = {
         ),
         invoiceTemplates: parsed.invoiceTemplates ?? fallback.invoiceTemplates,
         labelTemplates: parsed.labelTemplates ?? fallback.labelTemplates,
+        webOrders: parsed.webOrders ?? fallback.webOrders ?? [],
       };
     } catch {
       const initial = createInitialDatabase();

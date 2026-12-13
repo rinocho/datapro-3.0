@@ -91,6 +91,7 @@ export const ProductSearchModal: React.FC<ProductSearchModalProps> = ({
     return (
       p.code.toLowerCase().includes(q) ||
       p.reference.toLowerCase().includes(q) ||
+      (p.model ?? '').toLowerCase().includes(q) ||
       p.description.toLowerCase().includes(q) ||
       p.category.toLowerCase().includes(q)
     );
@@ -131,7 +132,7 @@ export const ProductSearchModal: React.FC<ProductSearchModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onKeyDown={handleKeyDown}>
-      <div className="dos-box flex max-h-[85vh] w-full max-w-4xl flex-col p-3">
+      <div className="dos-box flex max-h-[85vh] w-full max-w-5xl flex-col p-3">
         <div className="mb-2 flex items-center justify-between border-b border-[#00AAAA] pb-1">
           <span className="font-bold text-[#FFFF55]">[F2] BUSCADOR INSTANTANEO DE PRODUCTOS / ARTICULOS</span>
           <button type="button" onClick={onClose} className="bg-[#AA0000] px-2 py-0.5 text-xs font-bold text-white">
@@ -140,7 +141,7 @@ export const ProductSearchModal: React.FC<ProductSearchModalProps> = ({
         </div>
 
         <div className="mb-2 flex items-center gap-2">
-          <label className="text-xs font-bold text-[#55FFFF]">BUSCAR (COD / REF / DESC / CAT):</label>
+          <label className="text-xs font-bold text-[#55FFFF]">BUSCAR (COD / MARCA / MODELO / DESC):</label>
           <input
             ref={inputRef}
             type="text"
@@ -156,13 +157,14 @@ export const ProductSearchModal: React.FC<ProductSearchModalProps> = ({
             <thead className="sticky top-0 bg-[#000080] text-[#55FFFF]">
               <tr className="border-b border-[#00AAAA]">
                 <th className="px-2 py-1 text-left">CODIGO</th>
-                <th className="px-2 py-1 text-left">REF</th>
+                <th className="px-2 py-1 text-left">MARCA</th>
+                <th className="px-2 py-1 text-left">MODELO</th>
                 <th className="px-2 py-1 text-left">DESCRIPCION</th>
-                <th className="px-2 py-1 text-left">UND</th>
                 {showCost && <th className="px-2 py-1 text-right">COSTO</th>}
-                <th className="px-2 py-1 text-right">PRECIO {config.primaryCurrencySymbol}</th>
+                <th className="px-2 py-1 text-right">MAYOR</th>
+                <th className="px-2 py-1 text-right">DETAL {config.primaryCurrencySymbol}</th>
                 {config.features.dualCurrency && (
-                  <th className="px-2 py-1 text-right">PRECIO {config.secondaryCurrencySymbol}</th>
+                  <th className="px-2 py-1 text-right">DETAL {config.secondaryCurrencySymbol}</th>
                 )}
                 <th className="px-2 py-1 text-right">STOCK</th>
               </tr>
@@ -170,7 +172,7 @@ export const ProductSearchModal: React.FC<ProductSearchModalProps> = ({
             <tbody>
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="py-6 text-center text-[#FF5555]">
+                  <td colSpan={9} className="py-6 text-center text-[#FF5555]">
                     NO SE ENCONTRARON ARTICULOS CON ESE CRITERIO.
                   </td>
                 </tr>
@@ -186,9 +188,10 @@ export const ProductSearchModal: React.FC<ProductSearchModalProps> = ({
                   >
                     <td className="px-2 py-1 font-bold">{p.code}</td>
                     <td className="px-2 py-1">{p.reference}</td>
+                    <td className="px-2 py-1">{p.model || '-'}</td>
                     <td className="px-2 py-1">{p.description}</td>
-                    <td className="px-2 py-1">{p.unit}</td>
                     {showCost && <td className="px-2 py-1 text-right">{formatMoney(p.costUsd)}</td>}
+                    <td className="px-2 py-1 text-right">{formatMoney(p.wholesalePriceUsd ?? p.priceUsd)}</td>
                     <td className="px-2 py-1 text-right font-bold">{formatMoney(p.priceUsd)}</td>
                     {config.features.dualCurrency && (
                       <td className="px-2 py-1 text-right">{formatMoney(p.priceUsd * config.exchangeRate)}</td>

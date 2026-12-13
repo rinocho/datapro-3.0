@@ -11,20 +11,27 @@ import {
   Product,
   ThirdParty,
   UserAccount,
+  WebOrder,
 } from '../types';
 import { addDaysIso, formatMoney, nowTimeStr, todayIso, uid } from '../utils/format';
 import { handleFormEnterNavigation, scrollSelectedIntoView } from '../utils/keyboard';
+import {
+  createSaleInSupabase,
+  updateWebOrderStatusInSupabase,
+} from '../services/capibikerSync';
 
 interface PosModuleProps {
   db: AppDatabase;
   currentUser: UserAccount;
   onUpdateDb: (updater: (prev: AppDatabase) => AppDatabase) => void;
+  onSyncCapiBiker: () => Promise<void>;
   onPrint: (job: PrintJob) => void;
   onOpenProductSearch: (cb: (p: Product) => void) => void;
   onOpenClientSearch: (cb: (c: ThirdParty) => void) => void;
   registerF2Handler: (fn: (() => void) | null) => void;
   registerF3Handler: (fn: (() => void) | null) => void;
   registerF5Handler: (fn: (() => void) | null) => void;
+  registerF6Handler?: (fn: (() => void) | null) => void;
   registerEscHandler: (fn: (() => boolean) | null) => void;
 }
 
@@ -37,19 +44,34 @@ const CASH_METHODS: PaymentMethod[] = [
   'Zelle',
 ];
 
+type PriceTier = 'detal' | 'mayor' | 'lista';
+
+function getTierPrice(product: Product, tier: PriceTier): number {
+  if (tier === 'mayor' && product.wholesalePriceUsd && product.wholesalePriceUsd > 0) {
+    return product.wholesalePriceUsd;
+  }
+  if (tier === 'lista' && product.listPriceUsd && product.listPriceUsd > 0) {
+    return product.listPriceUsd;
+  }
+  return product.priceUsd;
+}
+
 export const PosModule: React.FC<PosModuleProps> = ({
   db,
   currentUser,
   onUpdateDb,
+  onSyncCapiBiker,
   onPrint,
   onOpenProductSearch,
   onOpenClientSearch,
   registerF2Handler,
   registerF3Handler,
   registerF5Handler,
+  registerF6Handler,
   registerEscHandler,
 }) => {
   const { config, products, thirdParties, registers, invoiceTemplates } = db;
+  const webOrders = db.webOrders ?? [];
   const f = config.features;
 
   const activeRegister: CashRegister =
@@ -71,20 +93,31 @@ export const PosModule: React.FC<PosModuleProps> = ({
   const [codeInput, setCodeInput] = useState('');
   const [qtyInput, setQtyInput] = useState('1');
   const [discInput, setDiscInput] = useState('0');
+  const [priceTier, setPriceTier] = useState<PriceTier>('detal');
   const [condition, setCondition] = useState<PaymentCondition>('Contado');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('Efectivo USD');
   const [statusMsg, setStatusMsg] = useState<{ text: string; type: 'ok' | 'err' } | null>(null);
+  const [submittingSale, setSubmittingSale] = useState(false);
+  const [activeWebOrderId, setActiveWebOrderId] = useState<string | null>(null);
 
   const [showTemplateModal, setShowTemplateModal] = useState(false);
   const [selectedTplId, setSelectedTplId] = useState(invoiceTemplates[0]?.id ?? 'tpl-80mm');
   const [showArqueoModal, setShowArqueoModal] = useState(false);
+  const [showWebOrdersModal, setShowWebOrdersModal] = useState(false);
+  const [webOrderCursor, setWebOrderCursor] = useState(0);
   const [openUsdInput, setOpenUsdInput] = useState('100');
   const [openBsInput, setOpenBsInput] = useState('0');
 
   const codeRef = useRef<HTMLInputElement>(null);
   const qtyRef = useRef<HTMLInputElement>(null);
   const tplModalRef = useRef<HTMLDivElement>(null);
+  const webOrdersModalRef = useRef<HTMLDivElement>(null);
+  const webOrdersScrollRef = useRef<HTMLDivElement>(null);
   const tableScrollRef = useRef<HTMLDivElement>(null);
+
+  const pendingWebOrdersCount = webOrders.filter(
+    (o) => o.status.toLowerCase() === 'pendiente'
+  ).length;
 
   useEffect(() => {
     codeRef.current?.focus();
@@ -93,10 +126,12 @@ export const PosModule: React.FC<PosModuleProps> = ({
   useEffect(() => {
     if (showTemplateModal) {
       tplModalRef.current?.focus();
+    } else if (showWebOrdersModal) {
+      webOrdersModalRef.current?.focus();
     } else if (!showArqueoModal) {
       codeRef.current?.focus();
     }
-  }, [showTemplateModal, showArqueoModal]);
+  }, [showTemplateModal, showArqueoModal, showWebOrdersModal]);
 
   useEffect(() => {
     setSelectedLineIdx((i) => Math.min(i, Math.max(lines.length - 1, 0)));
@@ -106,6 +141,12 @@ export const PosModule: React.FC<PosModuleProps> = ({
     scrollSelectedIntoView(tableScrollRef.current);
   }, [selectedLineIdx, lines.length]);
 
+  useEffect(() => {
+    if (showWebOrdersModal) {
+      scrollSelectedIntoView(webOrdersScrollRef.current);
+    }
+  }, [webOrderCursor, showWebOrdersModal]);
+
   // Calculate totals
   const exemptUsd = lines
     .filter((l) => l.taxExempt || !f.taxIva)
@@ -114,7 +155,6 @@ export const PosModule: React.FC<PosModuleProps> = ({
     .filter((l) => !l.taxExempt && f.taxIva)
     .reduce((s, l) => s + l.subtotalUsd, 0);
 
-  // Prices are treated as IVA-included or base+IVA cleanly: let's treat product price as PVP final, extracting Base & IVA if taxIva is active
   const ivaFactor = f.taxIva ? config.ivaRate / 100 : 0;
   const taxableBaseUsd = ivaFactor > 0 ? taxableGrossUsd / (1 + ivaFactor) : taxableGrossUsd;
   const ivaUsd = taxableGrossUsd - taxableBaseUsd;
@@ -125,6 +165,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
     const qtyRaw = customQty ?? parseFloat(qtyInput);
     const qty = f.decimalQuantities ? Math.max(0.001, qtyRaw || 1) : Math.max(1, Math.round(qtyRaw || 1));
     const disc = f.posDiscounts ? Math.min(100, Math.max(0, parseFloat(discInput) || 0)) : 0;
+    const unitPrice = getTierPrice(product, priceTier);
 
     if (product.stock < qty) {
       setStatusMsg({
@@ -135,7 +176,9 @@ export const PosModule: React.FC<PosModuleProps> = ({
     }
 
     setLines((prev) => {
-      const existingIdx = prev.findIndex((l) => l.productId === product.id && l.discountPct === disc);
+      const existingIdx = prev.findIndex(
+        (l) => l.productId === product.id && l.discountPct === disc && l.unitPriceUsd === unitPrice
+      );
       if (existingIdx >= 0) {
         const updated = [...prev];
         const nextQty = Number((updated[existingIdx].qty + qty).toFixed(3));
@@ -146,7 +189,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
         updated[existingIdx] = {
           ...updated[existingIdx],
           qty: nextQty,
-          subtotalUsd: Number((nextQty * product.priceUsd * (1 - disc / 100)).toFixed(2)),
+          subtotalUsd: Number((nextQty * unitPrice * (1 - disc / 100)).toFixed(2)),
         };
         return updated;
       }
@@ -159,10 +202,10 @@ export const PosModule: React.FC<PosModuleProps> = ({
           description: product.description,
           unit: product.unit,
           qty,
-          unitPriceUsd: product.priceUsd,
+          unitPriceUsd: unitPrice,
           discountPct: disc,
           taxExempt: product.taxExempt,
-          subtotalUsd: Number((qty * product.priceUsd * (1 - disc / 100)).toFixed(2)),
+          subtotalUsd: Number((qty * unitPrice * (1 - disc / 100)).toFixed(2)),
         },
       ];
     });
@@ -172,6 +215,54 @@ export const PosModule: React.FC<PosModuleProps> = ({
     setDiscInput('0');
     setStatusMsg({ text: `AGREGADO: ${product.description}`, type: 'ok' });
     codeRef.current?.focus();
+  };
+
+  const loadWebOrderIntoPos = (order: WebOrder) => {
+    const matchedClient = thirdParties.find(
+      (t) => t.type === 'Cliente' && t.rif.toLowerCase() === order.doc.trim().toLowerCase()
+    );
+    setSelectedClient(
+      matchedClient ?? {
+        id: `wo-c-${order.id}`,
+        type: 'Cliente',
+        rif: order.doc || 'V-00000000-0',
+        name: order.customerName || 'CLIENTE CATALOGO WEB',
+        phone: order.phone || '',
+        address: '',
+        creditLimitUsd: 0,
+      }
+    );
+
+    const newLines: InvoiceLine[] = order.items.map((it) => {
+      const matchedProd = products.find(
+        (p) =>
+          (it.productId && p.remoteId === it.productId) ||
+          (it.code && p.code.toLowerCase() === it.code.toLowerCase())
+      );
+      const code = matchedProd?.code || it.code || String(it.productId || '');
+      const unitPrice = it.priceUsd || matchedProd?.priceUsd || 0;
+      const qty = Math.max(1, it.qty || 1);
+      return {
+        productId: matchedProd?.id || `wo-p-${it.id}`,
+        code,
+        reference: matchedProd?.reference || '',
+        description: matchedProd?.description || it.name || code,
+        unit: matchedProd?.unit || 'UND',
+        qty,
+        unitPriceUsd: unitPrice,
+        discountPct: 0,
+        taxExempt: matchedProd?.taxExempt ?? false,
+        subtotalUsd: Number((qty * unitPrice).toFixed(2)),
+      };
+    });
+
+    setLines(newLines);
+    setActiveWebOrderId(order.id);
+    setShowWebOrdersModal(false);
+    setStatusMsg({
+      text: `PEDIDO WEB DE ${order.customerName} CARGADO EN CAJA (${newLines.length} ITEMS).`,
+      type: 'ok',
+    });
   };
 
   const handleCodeSubmit = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -219,6 +310,10 @@ export const PosModule: React.FC<PosModuleProps> = ({
     registerF2Handler(() => () => onOpenProductSearch((p) => addProductToCart(p)));
     registerF3Handler(() => () => onOpenClientSearch((c) => setSelectedClient(c)));
     registerF5Handler(() => triggerProcessModal);
+    registerF6Handler?.(() => () => {
+      setWebOrderCursor(0);
+      setShowWebOrdersModal(true);
+    });
     registerEscHandler(() => {
       if (showTemplateModal) {
         setShowTemplateModal(false);
@@ -228,18 +323,23 @@ export const PosModule: React.FC<PosModuleProps> = ({
         setShowArqueoModal(false);
         return true;
       }
+      if (showWebOrdersModal) {
+        setShowWebOrdersModal(false);
+        return true;
+      }
       return false;
     });
     return () => {
       registerF2Handler(null);
       registerF3Handler(null);
       registerF5Handler(null);
+      registerF6Handler?.(null);
       registerEscHandler(null);
     };
   });
 
   const handlePosKeyDown = (e: React.KeyboardEvent) => {
-    if (showTemplateModal || showArqueoModal) return;
+    if (showTemplateModal || showArqueoModal || showWebOrdersModal) return;
 
     if (e.key === 'F7' && f.multiCashRegister) {
       e.preventDefault();
@@ -295,12 +395,57 @@ export const PosModule: React.FC<PosModuleProps> = ({
     }
   };
 
-  const finalizeSale = () => {
-    const invNum = String(config.nextInvoiceNumber).padStart(8, '0');
+  const finalizeSale = async () => {
+    if (submittingSale) return;
+    setSubmittingSale(true);
+
     const dateStr = todayIso();
     const timeStr = nowTimeStr();
     const finalCondition: PaymentCondition = f.creditSales ? condition : 'Contado';
     const finalMethod: PaymentMethod = finalCondition === 'Credito' ? 'Credito' : paymentMethod;
+
+    let invNum = String(config.nextInvoiceNumber).padStart(8, '0');
+    try {
+      const sbRes = await createSaleInSupabase({
+        clientRif: selectedClient.rif,
+        clientName: selectedClient.name,
+        clientPhone: selectedClient.phone,
+        clientAddress: selectedClient.address,
+        paymentMethod: finalMethod,
+        subtotalUsd: totalUsd,
+        discountUsd: 0,
+        items: lines.map((l) => {
+          const prod = products.find((p) => p.id === l.productId || p.code === l.code);
+          return {
+            code: l.code,
+            description: l.description,
+            qty: l.qty,
+            unitPriceUsd: l.unitPriceUsd * (1 - l.discountPct / 100),
+            listPriceUsd: prod?.listPriceUsd,
+            wholesalePriceUsd: prod?.wholesalePriceUsd,
+          };
+        }),
+      });
+      if (sbRes.factura) {
+        invNum = sbRes.factura;
+      }
+
+      if (activeWebOrderId) {
+        try {
+          await updateWebOrderStatusInSupabase(activeWebOrderId, 'completado');
+        } catch {
+          // Do not block receipt printing if order status update fails
+        }
+      }
+    } catch (err) {
+      setSubmittingSale(false);
+      setShowTemplateModal(false);
+      setStatusMsg({
+        text: err instanceof Error ? `ERROR SUPABASE AL FACTURAR: ${err.message}` : 'ERROR REGISTRANDO VENTA EN SUPABASE',
+        type: 'err',
+      });
+      return;
+    }
 
     const newInvoice: Invoice = {
       id: uid('inv'),
@@ -327,16 +472,14 @@ export const PosModule: React.FC<PosModuleProps> = ({
     };
 
     onUpdateDb((prev) => {
-      // 1. Deduct inventory
       const updatedProducts = prev.products.map((p) => {
         const soldQty = lines
-          .filter((l) => l.productId === p.id)
+          .filter((l) => l.productId === p.id || l.code === p.code)
           .reduce((s, l) => s + l.qty, 0);
         if (soldQty <= 0) return p;
         return { ...p, stock: Number(Math.max(0, p.stock - soldQty).toFixed(3)) };
       });
 
-      // 2. Update Cash Register if cash payment
       const updatedRegisters = prev.registers.map((r) => {
         if (r.id !== activeRegister.id) return r;
         if (finalCondition === 'Credito') return r;
@@ -360,7 +503,6 @@ export const PosModule: React.FC<PosModuleProps> = ({
         };
       });
 
-      // 3. Create CxC if credit
       const newCxc: AccountReceivable[] =
         finalCondition === 'Credito'
           ? [
@@ -396,13 +538,16 @@ export const PosModule: React.FC<PosModuleProps> = ({
       };
     });
 
+    setSubmittingSale(false);
     setShowTemplateModal(false);
     setLines([]);
+    setActiveWebOrderId(null);
     setCondition('Contado');
     setPaymentMethod('Efectivo USD');
-    setStatusMsg({ text: `DOCUMENTO #${invNum} PROCESADO EXITOSAMENTE.`, type: 'ok' });
+    setStatusMsg({ text: `DOCUMENTO #${invNum} FACTURADO Y DESCONTADO EN CAPIBIKER.`, type: 'ok' });
 
     onPrint({ type: 'invoice', invoice: newInvoice });
+    void onSyncCapiBiker();
     setTimeout(() => codeRef.current?.focus(), 100);
   };
 
@@ -497,7 +642,21 @@ export const PosModule: React.FC<PosModuleProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setWebOrderCursor(0);
+              setShowWebOrdersModal(true);
+            }}
+            className={`border px-2 py-0.5 font-bold ${
+              pendingWebOrdersCount > 0
+                ? 'border-[#FFFF55] bg-[#AA5500] text-white'
+                : 'border-[#55FFFF] bg-[#0000AA] text-[#55FFFF]'
+            }`}
+          >
+            [F6] PEDIDOS WEB ({pendingWebOrdersCount})
+          </button>
           <span>CLIENTE:</span>
           <span className="font-bold text-[#FFFF55]">
             {selectedClient.rif} - {selectedClient.name}
@@ -559,6 +718,19 @@ export const PosModule: React.FC<PosModuleProps> = ({
             />
           </div>
         )}
+
+        <div className="w-28">
+          <label className="mb-0.5 block font-bold text-[#55FFFF]">TARIFA</label>
+          <select
+            value={priceTier}
+            onChange={(e) => setPriceTier(e.target.value as PriceTier)}
+            className="w-full px-1 py-1 text-sm"
+          >
+            <option value="detal">DETAL</option>
+            <option value="mayor">MAYOR</option>
+            <option value="lista">LISTA</option>
+          </select>
+        </div>
 
         <button
           type="button"
@@ -771,10 +943,11 @@ export const PosModule: React.FC<PosModuleProps> = ({
               </button>
               <button
                 type="button"
+                disabled={submittingSale}
                 onClick={finalizeSale}
-                className="border border-[#55FF55] bg-[#00AA00] px-4 py-1 font-bold text-black"
+                className="border border-[#55FF55] bg-[#00AA00] px-4 py-1 font-bold text-black disabled:opacity-60"
               >
-                CONFIRMAR E IMPRIMIR [ENTER]
+                {submittingSale ? 'PROCESANDO EN SUPABASE...' : 'CONFIRMAR E IMPRIMIR [ENTER]'}
               </button>
             </div>
           </div>
@@ -886,6 +1059,126 @@ export const PosModule: React.FC<PosModuleProps> = ({
               >
                 {activeRegister.isOpen ? 'CERRAR CAJA Y GENERAR ARQUEO' : 'ABRIR CAJA CON FONDO'}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Web Orders Modal (CapiBiker Catalog) */}
+      {showWebOrdersModal && (
+        <div
+          ref={webOrdersModalRef}
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              setWebOrderCursor((c) => Math.min(c + 1, Math.max(webOrders.length - 1, 0)));
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              setWebOrderCursor((c) => Math.max(c - 1, 0));
+            } else if (e.key === 'Enter' && webOrders[webOrderCursor]) {
+              e.preventDefault();
+              loadWebOrderIntoPos(webOrders[webOrderCursor]);
+            }
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 outline-none"
+        >
+          <div className="dos-box flex max-h-[82vh] w-full max-w-4xl flex-col p-3 text-xs">
+            <div className="mb-2 flex items-center justify-between border-b border-[#00AAAA] pb-1">
+              <span className="font-bold text-[#FFFF55]">
+                [F6] PEDIDOS DEL CATALOGO WEB ({config.catalogUrl || 'capi-biker-1-0.pages.dev'})
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowWebOrdersModal(false)}
+                className="bg-[#AA0000] px-2 py-0.5 font-bold text-white"
+              >
+                [ESC] CERRAR
+              </button>
+            </div>
+
+            <div ref={webOrdersScrollRef} className="dos-box-inner flex-1 overflow-auto">
+              <table className="w-full border-collapse">
+                <thead className="sticky top-0 bg-[#000080] text-[#55FFFF]">
+                  <tr className="border-b border-[#00AAAA]">
+                    <th className="px-2 py-1 text-left">FECHA</th>
+                    <th className="px-2 py-1 text-left">CEDULA/RIF</th>
+                    <th className="px-2 py-1 text-left">CLIENTE</th>
+                    <th className="px-2 py-1 text-left">TELEFONO</th>
+                    <th className="px-2 py-1 text-right">ITEMS</th>
+                    <th className="px-2 py-1 text-right">TOTAL USD</th>
+                    <th className="px-2 py-1 text-center">ESTADO</th>
+                    <th className="px-2 py-1 text-center">ACCION</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {webOrders.length === 0 && (
+                    <tr>
+                      <td colSpan={8} className="py-8 text-center text-[#AAAAAA]">
+                        NO HAY PEDIDOS WEB REGISTRADOS TODAVIA EN SUPABASE.
+                      </td>
+                    </tr>
+                  )}
+                  {webOrders.map((ord, idx) => {
+                    const selected = idx === webOrderCursor;
+                    return (
+                      <tr
+                        key={ord.id}
+                        onClick={() => setWebOrderCursor(idx)}
+                        onDoubleClick={() => loadWebOrderIntoPos(ord)}
+                        className={`cursor-pointer border-b border-[#003377] ${
+                          selected ? 'dos-selected-row' : 'hover:bg-[#002299]'
+                        }`}
+                      >
+                        <td className="px-2 py-1">{ord.createdAt ? ord.createdAt.slice(0, 10) : '-'}</td>
+                        <td className="px-2 py-1 font-bold">{ord.doc}</td>
+                        <td className="px-2 py-1">{ord.customerName}</td>
+                        <td className="px-2 py-1">{ord.phone}</td>
+                        <td className="px-2 py-1 text-right">{ord.items.length}</td>
+                        <td className="px-2 py-1 text-right font-bold text-[#55FF55]">
+                          {formatMoney(ord.totalUsd)}
+                        </td>
+                        <td className="px-2 py-1 text-center">
+                          <span
+                            className={`px-1.5 py-0.5 font-bold ${
+                              ord.status.toLowerCase() === 'pendiente'
+                                ? 'bg-[#AA5500] text-white'
+                                : 'bg-[#004400] text-[#55FF55]'
+                            }`}
+                          >
+                            {ord.status.toUpperCase()}
+                          </span>
+                        </td>
+                        <td className="px-2 py-1 text-center">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              loadWebOrderIntoPos(ord);
+                            }}
+                            className="bg-[#00AAAA] px-2 py-0.5 font-bold text-black"
+                          >
+                            CARGAR [ENTER]
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="mt-2 flex items-center justify-between text-[#55FFFF]">
+              <span>[ARRIBA/ABAJO] Elegir pedido | [ENTER] Cargar en Caja POS | [ESC] Cerrar</span>
+              {webOrders[webOrderCursor] && (
+                <button
+                  type="button"
+                  onClick={() => loadWebOrderIntoPos(webOrders[webOrderCursor])}
+                  className="border border-[#55FF55] bg-[#00AA00] px-3 py-1 font-bold text-black"
+                >
+                  CARGAR PEDIDO A CAJA [ENTER]
+                </button>
+              )}
             </div>
           </div>
         </div>

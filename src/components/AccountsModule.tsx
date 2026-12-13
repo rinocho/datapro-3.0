@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AccountPayment, AppDatabase, PaymentMethod } from '../types';
 import { daysDiffFromToday, formatMoney, nowTimeStr, todayIso, uid } from '../utils/format';
 import { handleFormEnterNavigation, scrollSelectedIntoView } from '../utils/keyboard';
+import { markPurchasePaidInSupabase } from '../services/capibikerSync';
 
 interface AccountsModuleProps {
   db: AppDatabase;
@@ -191,6 +192,25 @@ export const AccountsModule: React.FC<AccountsModuleProps> = ({
         registers: updatedRegisters,
       };
     });
+
+    if (tab === 'cxp' && 'purchaseId' in selectedDoc) {
+      const fullyPaid = selectedDoc.balanceUsd - appliedUsd <= 0.001;
+      if (fullyPaid) {
+        const linkedPurchase = db.purchases.find(
+          (p) =>
+            p.id === selectedDoc.purchaseId ||
+            p.supplierInvoice === selectedDoc.supplierInvoice
+        );
+        if (linkedPurchase && !linkedPurchase.paid) {
+          void markPurchasePaidInSupabase({
+            supplierName: linkedPurchase.supplierName,
+            invoiceNumber: linkedPurchase.supplierInvoice,
+            date: linkedPurchase.date || todayIso(),
+            method: payMethod,
+          }).catch(() => {});
+        }
+      }
+    }
 
     setShowPayModal(false);
   };

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { saveClientToSupabase } from '../services/capibikerSync';
 import { AppDatabase, ThirdParty } from '../types';
 import { formatMoney, uid } from '../utils/format';
 import { handleFormEnterNavigation, scrollSelectedIntoView } from '../utils/keyboard';
@@ -18,6 +19,7 @@ export const DirectoryModule: React.FC<DirectoryModuleProps> = ({
   const [cursor, setCursor] = useState(0);
   const [editing, setEditing] = useState<ThirdParty | null>(null);
   const [query, setQuery] = useState('');
+  const [syncMsg, setSyncMsg] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const tableScrollRef = useRef<HTMLDivElement>(null);
@@ -66,16 +68,25 @@ export const DirectoryModule: React.FC<DirectoryModuleProps> = ({
     });
   };
 
-  const saveParty = (e: React.FormEvent) => {
+  const saveParty = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editing || !editing.rif.trim() || !editing.name.trim()) return;
+    let saved = { ...editing };
+    if (editing.type === 'Cliente') {
+      try {
+        saved = await saveClientToSupabase(editing);
+        setSyncMsg(`CLIENTE ${saved.rif} SINCRONIZADO CON CAPIBIKER.`);
+      } catch (err) {
+        setSyncMsg(err instanceof Error ? `ERROR SUPABASE: ${err.message}` : 'ERROR GUARDANDO EN SUPABASE');
+      }
+    }
     onUpdateDb((prev) => {
-      const exists = prev.thirdParties.some((p) => p.id === editing.id);
+      const exists = prev.thirdParties.some((p) => p.id === editing.id || p.id === saved.id);
       return {
         ...prev,
         thirdParties: exists
-          ? prev.thirdParties.map((p) => (p.id === editing.id ? editing : p))
-          : [editing, ...prev.thirdParties],
+          ? prev.thirdParties.map((p) => (p.id === editing.id || p.id === saved.id ? saved : p))
+          : [saved, ...prev.thirdParties],
       };
     });
     setEditing(null);
@@ -169,6 +180,12 @@ export const DirectoryModule: React.FC<DirectoryModuleProps> = ({
           </button>
         </div>
       </div>
+
+      {syncMsg && (
+        <div className="border border-[#55FF55] bg-[#004400] px-2 py-1 font-bold text-[#55FF55]">
+          {syncMsg}
+        </div>
+      )}
 
       <div ref={tableScrollRef} className="dos-box-inner flex-1 overflow-auto">
         <table className="w-full border-collapse">
