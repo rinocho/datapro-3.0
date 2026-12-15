@@ -684,6 +684,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
           <input
             ref={codeRef}
             type="text"
+            data-skip-arrow-nav={lines.length > 0 ? 'true' : undefined}
             value={codeInput}
             onChange={(e) => setCodeInput(e.target.value)}
             onKeyDown={handleCodeSubmit}

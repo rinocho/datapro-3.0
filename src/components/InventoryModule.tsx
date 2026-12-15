@@ -446,6 +446,7 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({
               </span>
               <button
                 type="button"
+                data-skip-enter
                 onClick={() => setEditing(null)}
                 className="bg-[#AA0000] px-2 py-0.5 text-white"
               >
@@ -644,7 +645,12 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({
       {/* Quick Stock Adjustment Modal */}
       {adjustTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <form onSubmit={applyStockAdjustment} className="dos-box w-full max-w-md p-3 text-xs">
+          <form
+            data-dos-form
+            onKeyDown={handleFormEnterNavigation}
+            onSubmit={applyStockAdjustment}
+            className="dos-box w-full max-w-md p-3 text-xs"
+          >
             <div className="mb-2 border-b border-[#00AAAA] pb-1 font-bold text-[#FFFF55]">
               AJUSTE RAPIDO DE INVENTARIO (SUPABASE)
             </div>
