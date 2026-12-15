@@ -47,56 +47,56 @@ const MENU_OPTIONS: MenuOption[] = [
   {
     id: 'pos',
     keyHint: '1',
-    label: '1. FACTURACION RAPIDA (POS) Y CAJA',
-    description: 'Ventas de mostrador, cobros, arqueo y emision de tickets',
+    label: '1. FACTURACION (POS)',
+    description: 'Caja, pedidos web [F6] y tickets',
     roles: ['Administrador', 'Cajero/Vendedor'],
     visible: () => true,
   },
   {
     id: 'inventory',
     keyHint: '2',
-    label: '2. INVENTARIO Y PRODUCTOS',
-    description: 'Catalogo universal, precios, existencias y ajustes de stock',
+    label: '2. INVENTARIO Y FOTOS',
+    description: 'Productos, precios, stock y R2',
     roles: ['Administrador', 'Cajero/Vendedor', 'Almacenista'],
     visible: () => true,
   },
   {
     id: 'purchases',
     keyHint: '3',
-    label: '3. INGRESO DE COMPRAS A PROVEEDORES',
-    description: 'Recepcion de mercancia, actualizacion de costos y stock',
+    label: '3. COMPRAS',
+    description: 'Facturas de proveedor y stock',
     roles: ['Administrador', 'Almacenista'],
     visible: (db) => db.config.features.purchases,
   },
   {
     id: 'cxc_cxp',
     keyHint: '4',
-    label: '4. CUENTAS POR COBRAR (CxC) Y PAGAR (CxP)',
-    description: 'Creditos a clientes, deudas a proveedores y abonos',
+    label: '4. CUENTAS (CxC / CxP)',
+    description: 'Cobros, deudas y abonos',
     roles: ['Administrador'],
     visible: (db) => db.config.features.cxc || db.config.features.cxp,
   },
   {
     id: 'expenses',
     keyHint: '5',
-    label: '5. CONTROL DE GASTOS OPERATIVOS',
-    description: 'Alquiler, servicios, nomina, fletes y egresos de caja',
+    label: '5. GASTOS',
+    description: 'Egresos operativos',
     roles: ['Administrador'],
     visible: (db) => db.config.features.expenses,
   },
   {
     id: 'books',
     keyHint: '6',
-    label: '6. LIBROS CONTABLES Y FLUJO DE CAJA',
-    description: 'Libro de Ventas, Libro de Compras y Balance del periodo',
+    label: '6. LIBROS CONTABLES',
+    description: 'Ventas, compras y balance',
     roles: ['Administrador'],
     visible: (db) => db.config.features.accountingBooks,
   },
   {
     id: 'labels',
     keyHint: '7',
-    label: '7. IMPRESION DE ETIQUETAS Y HABLADORES',
-    description: 'Cola de impresion con codigos de barra y precios',
+    label: '7. ETIQUETAS',
+    description: 'Codigos de barra y precios',
     roles: ['Administrador', 'Almacenista'],
     visible: (db) => db.config.features.labelPrinting,
   },
@@ -104,31 +104,31 @@ const MENU_OPTIONS: MenuOption[] = [
     id: 'directory',
     keyHint: '8',
     label: '8. CLIENTES Y PROVEEDORES',
-    description: 'Directorio fiscal unificado y limites de credito',
+    description: 'Directorio sincronizado',
     roles: ['Administrador', 'Cajero/Vendedor'],
     visible: (db) => db.config.features.clientsDirectory,
   },
   {
     id: 'users',
     keyHint: '9',
-    label: '9. USUARIOS Y ROLES DE ACCESO',
-    description: 'Control de operadores, PINs y cambio de turno',
+    label: '9. USUARIOS',
+    description: 'Operadores y claves PIN',
     roles: ['Administrador'],
     visible: (db) => db.config.features.userRoles,
   },
   {
     id: 'features',
     keyHint: 'F10',
-    label: '0. ACTIVAR / DESACTIVAR MODULOS Y FUNCIONES',
-    description: 'Personaliza el sistema (bodega, supermercado, tienda, etc.)',
+    label: '0. MODULOS [F10]',
+    description: 'Activar o desactivar funciones',
     roles: ['Administrador'],
     visible: () => true,
   },
   {
     id: 'config',
     keyHint: 'C',
-    label: 'C. CONFIGURACION, TASA Y PLANTILLAS',
-    description: 'Datos fiscales, rubro, tasa Bs/USD y editor de impresiones',
+    label: 'C. CONFIGURACION',
+    description: 'Empresa, tasa Bs/USD y tickets',
     roles: ['Administrador'],
     visible: () => true,
   },
@@ -562,33 +562,39 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Right: DOS System Summary Panel */}
+                {/* Right: Clean CAPIBIKER Status Panel */}
                 <div className="flex flex-col gap-2 lg:col-span-4">
                   <div className="dos-box p-3 text-xs space-y-2">
                     <div className="border-b border-[#00AAAA] pb-1 font-bold text-[#FFFF55]">
-                      RESUMEN OPERATIVO DE HOY
+                      RESUMEN CAPIBIKER 1.0
                     </div>
                     <div className="flex justify-between">
-                      <span>VENTAS DEL DIA:</span>
+                      <span>VENTAS DE HOY:</span>
                       <strong className="text-[#55FF55]">
                         {config.primaryCurrencySymbol}{formatMoney(todaySalesTotal)}
                       </strong>
                     </div>
                     <div className="flex justify-between">
-                      <span>PRODUCTOS REGISTRADOS:</span>
+                      <span>PRODUCTOS:</span>
                       <strong className="text-[#55FFFF]">{db.products.length}</strong>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>PEDIDOS WEB PENDIENTES:</span>
+                      <strong className={(db.webOrders ?? []).filter((o) => o.status.toLowerCase() === 'pendiente').length > 0 ? 'text-[#FFFF55]' : 'text-[#55FF55]'}>
+                        {(db.webOrders ?? []).filter((o) => o.status.toLowerCase() === 'pendiente').length}
+                      </strong>
                     </div>
                     {f.lowStockAlerts && (
                       <div className="flex justify-between">
-                        <span>ALERTAS STOCK MINIMO:</span>
+                        <span>STOCK MINIMO:</span>
                         <strong className={lowStockCount > 0 ? 'text-[#FF5555]' : 'text-[#55FF55]'}>
-                          {lowStockCount} ARTICULOS
+                          {lowStockCount}
                         </strong>
                       </div>
                     )}
                     {f.cxc && (
                       <div className="flex justify-between">
-                        <span>CUENTAS POR COBRAR:</span>
+                        <span>POR COBRAR:</span>
                         <strong className="text-[#FFFF55]">
                           {config.primaryCurrencySymbol}
                           {formatMoney(db.cxc.reduce((s, c) => s + c.balanceUsd, 0))}
@@ -597,7 +603,7 @@ export default function App() {
                     )}
                     {f.cxp && (
                       <div className="flex justify-between">
-                        <span>CUENTAS POR PAGAR:</span>
+                        <span>POR PAGAR:</span>
                         <strong className="text-[#FF5555]">
                           {config.primaryCurrencySymbol}
                           {formatMoney(db.cxp.reduce((s, c) => s + c.balanceUsd, 0))}
@@ -606,42 +612,42 @@ export default function App() {
                     )}
                   </div>
 
-                  <div className="dos-box-inner flex-1 p-3 text-xs space-y-1.5">
-                    <div className="border-b border-[#00AAAA] pb-1 font-bold text-[#55FFFF]">
-                      ADAPTABILIDAD DEL SISTEMA
-                    </div>
-                    <p className="text-[#AAAAAA]">
-                      Puede adaptar DataPro 3.0 a bodega, supermercado, ferreteria o tienda activando o desactivando modulos en el acto:
-                    </p>
-                    {currentUser.role === 'Administrador' && (
+                  <div className="dos-box-inner flex flex-1 flex-col justify-between p-3 text-xs">
+                    <div className="space-y-2">
+                      <div className="border-b border-[#00AAAA] pb-1 font-bold text-[#55FFFF]">
+                        ACCIONES RAPIDAS
+                      </div>
                       <button
                         type="button"
-                        onClick={() => setActiveModule('features')}
-                        className="mt-1 w-full border border-[#FFFF55] bg-[#00AAAA] py-1.5 font-bold text-black"
+                        onClick={() => void syncCapiBiker()}
+                        disabled={syncing}
+                        className="w-full border border-[#55FF55] bg-[#004400] py-1.5 font-bold text-[#55FF55] disabled:opacity-50"
                       >
-                        [F10] ACTIVAR / DESACTIVAR FUNCIONES
+                        {syncing ? 'SINCRONIZANDO...' : '[S] SINCRONIZAR BASE DE DATOS'}
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => void syncCapiBiker()}
-                      disabled={syncing}
-                      className="mt-1 w-full border border-[#55FF55] bg-[#004400] py-1.5 font-bold text-[#55FF55] disabled:opacity-50"
-                    >
-                      {syncing ? 'SINCRONIZANDO CAPIBIKER...' : '[S] SINCRONIZAR CAPIBIKER 1.0'}
-                    </button>
-                    {syncError && (
-                      <div className="border border-[#FF5555] bg-[#660000] px-2 py-1 text-[11px] text-[#FFFF55]">
-                        {syncError}
-                      </div>
-                    )}
+                      {currentUser.role === 'Administrador' && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveModule('features')}
+                          className="w-full border border-[#00AAAA] bg-[#000080] py-1.5 font-bold text-[#55FFFF]"
+                        >
+                          [F10] MODULOS OPCIONALES
+                        </button>
+                      )}
+                      {syncError && (
+                        <div className="border border-[#FF5555] bg-[#660000] px-2 py-1 text-[11px] text-[#FFFF55]">
+                          {syncError}
+                        </div>
+                      )}
+                    </div>
+
                     {f.userRoles && (
                       <button
                         type="button"
                         onClick={() => setCurrentUser(null)}
-                        className="mt-1 w-full border border-[#FF5555] bg-[#660000] py-1.5 font-bold text-white"
+                        className="mt-2 w-full border border-[#FF5555] bg-[#660000] py-1.5 font-bold text-white"
                       >
-                        CAMBIAR USUARIO / CERRAR SESION
+                        [U] CAMBIAR USUARIO
                       </button>
                     )}
                   </div>

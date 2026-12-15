@@ -276,7 +276,7 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({
     >
       <div className="dos-box-inner flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 text-xs">
         <span className="font-bold text-[#FFFF55]">
-          INVENTARIO ({filtered.length}) | [ARR/ABJ] | [ENTER] EDITAR | [F7] NUEVO | [F8] STOCK | [SUPR] BORRAR | [/] FILTRAR
+          INVENTARIO CAPIBIKER ({filtered.length})
         </span>
         <div className="flex items-center gap-2">
           <input
@@ -319,9 +319,7 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({
               <th className="px-2 py-1 text-left">CODIGO</th>
               {f.extendedProductFields && <th className="px-2 py-1 text-left">MARCA</th>}
               <th className="px-2 py-1 text-left">MODELO</th>
-              {f.extendedProductFields && <th className="px-2 py-1 text-left">UBIC.</th>}
               <th className="px-2 py-1 text-left">DESCRIPCION</th>
-              {canSeeCost && f.extendedProductFields && <th className="px-2 py-1 text-right">COSTO</th>}
               <th className="px-2 py-1 text-right">MAYOR</th>
               <th className="px-2 py-1 text-right">DETAL {config.primaryCurrencySymbol}</th>
               {f.dualCurrency && <th className="px-2 py-1 text-right">DETAL {config.secondaryCurrencySymbol}</th>}
@@ -356,11 +354,7 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({
                   <td className="px-2 py-1 font-bold">{p.code}</td>
                   {f.extendedProductFields && <td className="px-2 py-1">{p.reference}</td>}
                   <td className="px-2 py-1">{p.model || '-'}</td>
-                  {f.extendedProductFields && <td className="px-2 py-1">{p.location}</td>}
                   <td className="px-2 py-1">{p.description}</td>
-                  {canSeeCost && f.extendedProductFields && (
-                    <td className="px-2 py-1 text-right">{formatMoney(p.costUsd)}</td>
-                  )}
                   <td className="px-2 py-1 text-right">{formatMoney(p.wholesalePriceUsd ?? p.priceUsd)}</td>
                   <td className="px-2 py-1 text-right font-bold">{formatMoney(p.priceUsd)}</td>
                   {f.dualCurrency && (
@@ -551,16 +545,6 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({
                   step="1"
                   value={editing.stock}
                   onChange={(e) => setEditing({ ...editing, stock: parseInt(e.target.value, 10) || 0 })}
-                  className="w-full px-2 py-1 text-right"
-                />
-              </div>
-              <div>
-                <label className="block text-[#55FFFF]">STOCK MINIMO</label>
-                <input
-                  type="number"
-                  step="1"
-                  value={editing.minStock}
-                  onChange={(e) => setEditing({ ...editing, minStock: parseInt(e.target.value, 10) || 0 })}
                   className="w-full px-2 py-1 text-right"
                 />
               </div>

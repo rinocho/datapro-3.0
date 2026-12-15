@@ -63,14 +63,21 @@ export const dataRepository = {
         (p) => !/^(p|b|s|f|r)-\d+$/.test(p.id)
       );
 
+      const applyLeanDefaults = !localStorage.getItem('datapro_capibiker_lean_v1');
+      if (applyLeanDefaults) {
+        localStorage.setItem('datapro_capibiker_lean_v1', '1');
+      }
+
       const migrated: AppDatabase = {
         config: {
           ...fallback.config,
           ...parsed.config,
-          features: {
-            ...fallback.config.features,
-            ...(parsed.config?.features ?? {}),
-          },
+          features: applyLeanDefaults
+            ? { ...fallback.config.features }
+            : {
+                ...fallback.config.features,
+                ...(parsed.config?.features ?? {}),
+              },
         },
         products: cleanedProducts,
         thirdParties: cleanedThirdParties,

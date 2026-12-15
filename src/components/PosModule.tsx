@@ -762,7 +762,6 @@ export const PosModule: React.FC<PosModuleProps> = ({
               <th className="px-2 py-1 text-left">#</th>
               <th className="px-2 py-1 text-left">CODIGO</th>
               <th className="px-2 py-1 text-left">DESCRIPCION</th>
-              <th className="px-2 py-1 text-left">UND</th>
               <th className="px-2 py-1 text-right">CANT</th>
               <th className="px-2 py-1 text-right">P.UNIT {config.primaryCurrencySymbol}</th>
               {f.dualCurrency && <th className="px-2 py-1 text-right">P.UNIT {config.secondaryCurrencySymbol}</th>}
@@ -775,7 +774,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
           <tbody>
             {lines.length === 0 && (
               <tr>
-                <td colSpan={11} className="py-10 text-center text-[#AAAAAA]">
+                <td colSpan={10} className="py-10 text-center text-[#AAAAAA]">
                   CAJA LISTA. INGRESE UN CODIGO DE PRODUCTO O PULSE [F2] PARA BUSCAR.
                 </td>
               </tr>
@@ -789,7 +788,6 @@ export const PosModule: React.FC<PosModuleProps> = ({
                 <td className="px-2 py-1">{idx + 1}</td>
                 <td className="px-2 py-1 font-bold text-[#FFFF55]">{line.code}</td>
                 <td className="px-2 py-1">{line.description}</td>
-                <td className="px-2 py-1">{line.unit}</td>
                 <td className="px-2 py-1 text-right font-bold">{line.qty}</td>
                 <td className="px-2 py-1 text-right">{formatMoney(line.unitPriceUsd)}</td>
                 {f.dualCurrency && (

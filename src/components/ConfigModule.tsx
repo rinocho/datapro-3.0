@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BUSINESS_PROFILES } from '../data/presets';
-import { AppDatabase, BusinessProfileId, InvoiceTemplate, LabelTemplate } from '../types';
+import { AppDatabase, InvoiceTemplate, LabelTemplate } from '../types';
 import { uid } from '../utils/format';
 import { handleFormEnterNavigation } from '../utils/keyboard';
 
@@ -53,29 +52,7 @@ export const ConfigModule: React.FC<ConfigModuleProps> = ({
         features: prev.config.features,
       },
     }));
-    setMsg('CONFIGURACION FISCAL Y DE MONEDA GUARDADA.');
-  };
-
-  const loadCatalogPreset = (profileId: BusinessProfileId) => {
-    const info = BUSINESS_PROFILES[profileId];
-    onUpdateDb((prev) => ({
-      ...prev,
-      config: {
-        ...prev.config,
-        businessProfile: profileId,
-        features: {
-          ...prev.config.features,
-          ...info.recommendedFlags,
-        },
-      },
-    }));
-    setFormCfg((prev) => ({ ...prev, businessProfile: profileId }));
-    setMsg(`PERFIL "${info.label}" APLICADO SIN ALTERAR SU BASE DE DATOS.`);
-  };
-
-  const clearCatalog = () => {
-    onUpdateDb((prev) => ({ ...prev, products: [] }));
-    setMsg('INVENTARIO VACIADO PARA INICIAR DESDE CERO.');
+    setMsg('CONFIGURACION GUARDADA.');
   };
 
   const updateInvTpl = (patch: Partial<InvoiceTemplate>) => {
@@ -327,46 +304,45 @@ export const ConfigModule: React.FC<ConfigModuleProps> = ({
           </form>
 
           <div className="dos-box flex flex-col justify-between p-3 lg:col-span-5">
-            <div>
-              <div className="mb-2 border-b border-[#00AAAA] pb-1 font-bold text-[#FFFF55]">
-                ADAPTAR SISTEMA A RUBRO
+            <div className="space-y-3">
+              <div className="border-b border-[#00AAAA] pb-1 font-bold text-[#FFFF55]">
+                CONEXION CAPIBIKER 1.0 Y MODULOS
               </div>
-              <p className="mb-2 text-[#AAAAAA]">
-                Seleccione un perfil para adaptar las funciones activas segun su tipo de comercio (sin cargar productos de ejemplo):
-              </p>
-              <div className="space-y-1.5">
-                {(Object.keys(BUSINESS_PROFILES) as BusinessProfileId[]).map((pid) => (
-                  <div key={pid} className="dos-box-inner flex items-center justify-between gap-2 p-1.5">
-                    <div>
-                      <div className="font-bold text-[#55FFFF]">{BUSINESS_PROFILES[pid].label}</div>
-                      <div className="text-[11px] text-[#AAAAAA]">{BUSINESS_PROFILES[pid].description}</div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => loadCatalogPreset(pid)}
-                      className="shrink-0 bg-[#00AAAA] px-2 py-1 font-bold text-black"
-                    >
-                      APLICAR
-                    </button>
-                  </div>
-                ))}
+              <div className="dos-box-inner space-y-1.5 p-2">
+                <div className="flex justify-between">
+                  <span>PRODUCTOS EN SUPABASE:</span>
+                  <strong className="text-[#55FF55]">{db.products.length}</strong>
+                </div>
+                <div className="flex justify-between">
+                  <span>CLIENTES REGISTRADOS:</span>
+                  <strong className="text-[#55FFFF]">{db.thirdParties.filter((t) => t.type === 'Cliente').length}</strong>
+                </div>
+                <div className="flex justify-between">
+                  <span>FACTURAS DE COMPRA:</span>
+                  <strong className="text-[#FFFF55]">{db.purchases.length}</strong>
+                </div>
+                <div className="flex justify-between">
+                  <span>PEDIDOS CATALOGO WEB:</span>
+                  <strong className="text-[#55FF55]">{db.webOrders?.length ?? 0}</strong>
+                </div>
               </div>
-            </div>
 
-            <div className="mt-3 flex flex-wrap justify-between gap-2 border-t border-[#00AAAA] pt-2">
               <button
                 type="button"
-                onClick={clearCatalog}
-                className="border border-[#FFFF55] bg-[#664400] px-2 py-1 font-bold text-[#FFFF55]"
+                onClick={onOpenFeatures}
+                className="w-full border border-[#FFFF55] bg-[#000080] py-2 font-bold text-[#FFFF55]"
               >
-                VACIAR INVENTARIO (INICIAR LIMPIO)
+                [F10] ACTIVAR / DESACTIVAR MODULOS EXTRA
               </button>
+            </div>
+
+            <div className="mt-3 flex justify-end border-t border-[#00AAAA] pt-2">
               <button
                 type="button"
                 onClick={onResetAll}
-                className="border border-[#FF5555] bg-[#AA0000] px-2 py-1 font-bold text-white"
+                className="border border-[#FF5555] bg-[#AA0000] px-3 py-1 font-bold text-white"
               >
-                RESTAURAR BASE DE FABRICA
+                LIMPIAR CACHE LOCAL
               </button>
             </div>
           </div>
