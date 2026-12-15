@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BUSINESS_PROFILES, getPresetProducts } from '../data/presets';
+import { BUSINESS_PROFILES } from '../data/presets';
 import { AppDatabase, BusinessProfileId, InvoiceTemplate, LabelTemplate } from '../types';
 import { uid } from '../utils/format';
 import { handleFormEnterNavigation } from '../utils/keyboard';
@@ -57,23 +57,20 @@ export const ConfigModule: React.FC<ConfigModuleProps> = ({
   };
 
   const loadCatalogPreset = (profileId: BusinessProfileId) => {
-    const newProducts = getPresetProducts(profileId);
     const info = BUSINESS_PROFILES[profileId];
     onUpdateDb((prev) => ({
       ...prev,
       config: {
         ...prev.config,
         businessProfile: profileId,
-        companyName: info.defaultCompany,
         features: {
           ...prev.config.features,
           ...info.recommendedFlags,
         },
       },
-      products: newProducts,
     }));
-    setFormCfg((prev) => ({ ...prev, businessProfile: profileId, companyName: info.defaultCompany }));
-    setMsg(`PERFIL "${info.label}" Y CATALOGO BASE (10 PRODUCTOS) CARGADOS.`);
+    setFormCfg((prev) => ({ ...prev, businessProfile: profileId }));
+    setMsg(`PERFIL "${info.label}" APLICADO SIN ALTERAR SU BASE DE DATOS.`);
   };
 
   const clearCatalog = () => {
@@ -332,10 +329,10 @@ export const ConfigModule: React.FC<ConfigModuleProps> = ({
           <div className="dos-box flex flex-col justify-between p-3 lg:col-span-5">
             <div>
               <div className="mb-2 border-b border-[#00AAAA] pb-1 font-bold text-[#FFFF55]">
-                ADAPTAR SISTEMA A RUBRO / CATALOGO EJEMPLO
+                ADAPTAR SISTEMA A RUBRO
               </div>
               <p className="mb-2 text-[#AAAAAA]">
-                Seleccione un perfil para adaptar las funciones activas y cargar 10 productos de ejemplo segun su tipo de comercio:
+                Seleccione un perfil para adaptar las funciones activas segun su tipo de comercio (sin cargar productos de ejemplo):
               </p>
               <div className="space-y-1.5">
                 {(Object.keys(BUSINESS_PROFILES) as BusinessProfileId[]).map((pid) => (

@@ -20,7 +20,50 @@ export const dataRepository = {
       }
       const parsed = JSON.parse(raw) as Partial<AppDatabase>;
       const fallback = createInitialDatabase();
-      return {
+      const deletedClientDocs = new Set([
+        'V-12345678',
+        'V-77777777',
+        'V-12.345.678',
+        'V-99999999',
+      ]);
+      const cleanedThirdParties = (parsed.thirdParties ?? fallback.thirdParties).filter(
+        (t) =>
+          t.id !== 'c-1' &&
+          t.id !== 'c-2' &&
+          !t.name.includes('INVERSIONES EL PROGRESO') &&
+          !deletedClientDocs.has(t.rif.trim().toUpperCase())
+      );
+      const cleanedInvoices = (parsed.invoices ?? fallback.invoices).filter(
+        (inv) => inv.id !== 'inv-1' && inv.id !== 'inv-2'
+      );
+      const cleanedPurchases = (parsed.purchases ?? fallback.purchases).filter(
+        (pur) => pur.id !== 'pur-1'
+      );
+      const cleanedCxc = (parsed.cxc ?? fallback.cxc).filter(
+        (item) => item.id !== 'cxc-1' && !item.clientName.includes('INVERSIONES EL PROGRESO')
+      );
+      const cleanedCxp = (parsed.cxp ?? fallback.cxp).filter(
+        (item) => item.id !== 'cxp-1'
+      );
+      const cleanedExpenses = (parsed.expenses ?? fallback.expenses).filter(
+        (exp) => exp.id !== 'exp-1'
+      );
+      const cleanedRegisters = (parsed.registers ?? fallback.registers).map((reg) => {
+        if (reg.id !== 'caja-01') return reg;
+        const hasDemoSale = reg.movements.some((m) => m.id === 'm-2');
+        if (!hasDemoSale) return reg;
+        return {
+          ...reg,
+          currentUsd: Number(Math.max(0, reg.currentUsd - 45.5).toFixed(2)),
+          movements: reg.movements.filter((m) => m.id !== 'm-2'),
+        };
+      });
+
+      const cleanedProducts = (parsed.products ?? fallback.products).filter(
+        (p) => !/^(p|b|s|f|r)-\d+$/.test(p.id)
+      );
+
+      const migrated: AppDatabase = {
         config: {
           ...fallback.config,
           ...parsed.config,
@@ -29,14 +72,14 @@ export const dataRepository = {
             ...(parsed.config?.features ?? {}),
           },
         },
-        products: parsed.products ?? fallback.products,
-        thirdParties: parsed.thirdParties ?? fallback.thirdParties,
-        invoices: parsed.invoices ?? fallback.invoices,
-        purchases: parsed.purchases ?? fallback.purchases,
-        cxc: parsed.cxc ?? fallback.cxc,
-        cxp: parsed.cxp ?? fallback.cxp,
-        expenses: parsed.expenses ?? fallback.expenses,
-        registers: parsed.registers ?? fallback.registers,
+        products: cleanedProducts,
+        thirdParties: cleanedThirdParties,
+        invoices: cleanedInvoices,
+        purchases: cleanedPurchases,
+        cxc: cleanedCxc,
+        cxp: cleanedCxp,
+        expenses: cleanedExpenses,
+        registers: cleanedRegisters,
         users: (parsed.users ?? fallback.users).map((u) =>
           u.id === 'u-2' && u.pin === '1111' ? { ...u, pin: '1' } : u
         ),
@@ -44,6 +87,8 @@ export const dataRepository = {
         labelTemplates: parsed.labelTemplates ?? fallback.labelTemplates,
         webOrders: parsed.webOrders ?? fallback.webOrders ?? [],
       };
+      localStorage.setItem(STORAGE_KEYS.db, JSON.stringify(migrated));
+      return migrated;
     } catch {
       const initial = createInitialDatabase();
       localStorage.setItem(STORAGE_KEYS.db, JSON.stringify(initial));
