@@ -153,9 +153,10 @@ export const ProductSearchModal: React.FC<ProductSearchModalProps> = ({
         </div>
 
         <div ref={tableScrollRef} className="dos-box-inner flex-1 overflow-auto">
-          <table className="w-full border-collapse text-xs">
-            <thead className="sticky top-0 bg-[#000080] text-[#55FFFF]">
-              <tr className="border-b border-[#00AAAA]">
+          <table className="dos-excel-table text-xs">
+            <thead className="sticky top-0">
+              <tr>
+                <th className="dos-excel-row-num py-1">#</th>
                 <th className="px-2 py-1 text-left">CODIGO</th>
                 <th className="px-2 py-1 text-left">MARCA</th>
                 <th className="px-2 py-1 text-left">MODELO</th>
@@ -172,7 +173,7 @@ export const ProductSearchModal: React.FC<ProductSearchModalProps> = ({
             <tbody>
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="py-6 text-center text-[#FF5555]">
+                  <td colSpan={10} className="py-6 text-center text-[#FF5555]">
                     NO SE ENCONTRARON ARTICULOS CON ESE CRITERIO.
                   </td>
                 </tr>
@@ -184,8 +185,9 @@ export const ProductSearchModal: React.FC<ProductSearchModalProps> = ({
                     key={p.id}
                     onClick={() => setCursor(idx)}
                     onDoubleClick={() => onSelect(p)}
-                    className={`cursor-pointer border-b border-[#004488] ${selected ? 'dos-selected-row' : 'hover:bg-[#002299]'}`}
+                    className={`cursor-pointer ${selected ? 'dos-selected-row' : ''}`}
                   >
+                    <td className="dos-excel-row-num">{idx + 1}</td>
                     <td className="px-2 py-1 font-bold">{p.code}</td>
                     <td className="px-2 py-1">{p.reference}</td>
                     <td className="px-2 py-1">{p.model || '-'}</td>
@@ -362,9 +364,10 @@ export const ThirdPartySelectModal: React.FC<ThirdPartySelectModalProps> = ({
         />
 
         <div ref={tableScrollRef} className="dos-box-inner flex-1 overflow-auto">
-          <table className="w-full border-collapse text-xs">
-            <thead className="sticky top-0 bg-[#000080] text-[#55FFFF]">
-              <tr className="border-b border-[#00AAAA]">
+          <table className="dos-excel-table text-xs">
+            <thead className="sticky top-0">
+              <tr>
+                <th className="dos-excel-row-num py-1">#</th>
                 <th className="px-2 py-1 text-left">RIF / CI</th>
                 <th className="px-2 py-1 text-left">RAZON SOCIAL / NOMBRE</th>
                 <th className="px-2 py-1 text-left">TELEFONO</th>
@@ -377,8 +380,9 @@ export const ThirdPartySelectModal: React.FC<ThirdPartySelectModalProps> = ({
                   key={p.id}
                   onClick={() => setCursor(idx)}
                   onDoubleClick={() => onSelect(p)}
-                  className={`cursor-pointer border-b border-[#004488] ${idx === cursor ? 'dos-selected-row' : 'hover:bg-[#002299]'}`}
+                  className={`cursor-pointer ${idx === cursor ? 'dos-selected-row' : ''}`}
                 >
+                  <td className="dos-excel-row-num">{idx + 1}</td>
                   <td className="px-2 py-1 font-bold">{p.rif}</td>
                   <td className="px-2 py-1">{p.name}</td>
                   <td className="px-2 py-1">{p.phone}</td>

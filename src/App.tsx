@@ -689,6 +689,9 @@ export default function App() {
               currentUser={currentUser}
               onUpdateDb={updateDb}
               onPrintSingleLabel={handlePrintSingleLabel}
+              registerF5Handler={(fn) => {
+                f5HandlerRef.current = fn;
+              }}
               registerF6Handler={(fn) => {
                 f6HandlerRef.current = fn;
               }}
@@ -834,9 +837,9 @@ export default function App() {
                 <span className="font-bold text-[#FFFF55]">[F4]</span> Tasa
               </button>
             )}
-            {(activeModule === 'pos' || activeModule === 'purchases' || activeModule === 'books' || activeModule === 'labels') && (
+            {(activeModule === 'pos' || activeModule === 'inventory' || activeModule === 'purchases' || activeModule === 'books' || activeModule === 'labels') && (
               <button type="button" onClick={() => f5HandlerRef.current?.()} className="px-1.5 py-0.5 hover:bg-[#00AAAA] hover:text-black">
-                <span className="font-bold text-[#55FF55]">[F5]</span> Procesar/Imprimir
+                <span className="font-bold text-[#55FF55]">[F5]</span> Guardar/Procesar
               </button>
             )}
             {f.labelPrinting && currentUser.role !== 'Cajero/Vendedor' && (

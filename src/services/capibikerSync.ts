@@ -542,7 +542,7 @@ export async function registerPurchaseInSupabase(params: {
 }): Promise<void> {
   const sb = getCapiBikerClient();
   const prov = params.supplierName.trim().split(/\s+/)[0].toUpperCase();
-  const nro = params.invoiceNumber.trim();
+  const nro = params.invoiceNumber.trim().toUpperCase();
   const isoDate = params.date ? new Date(`${params.date}T12:00:00`).toISOString() : new Date().toISOString();
 
   const { error } = await sb.rpc('registrar_compra', {
@@ -550,8 +550,8 @@ export async function registerPurchaseInSupabase(params: {
     p_nro: nro,
     p_fecha: isoDate,
     p_lineas: params.lines.map((l) => ({
-      codigo: l.code,
-      nombre: l.description,
+      codigo: l.code.trim().toUpperCase(),
+      nombre: l.description.trim().toUpperCase(),
       unidad: Math.max(1, Math.round(l.qty)),
       costo: Number(l.costUsd.toFixed(2)),
       lista_d: l.listPriceUsd ?? null,
@@ -573,6 +573,83 @@ export async function registerPurchaseInSupabase(params: {
   }
 }
 
+export async function updateDraftPurchaseInSupabase(params: {
+  remoteId: number;
+  supplierName: string;
+  invoiceNumber: string;
+  date: string;
+  lines: PurchaseLine[];
+}): Promise<{ supplierToken: string; cleanInvoice: string }> {
+  const sb = getCapiBikerClient();
+  if (params.lines.length === 0) {
+    throw new Error('La factura debe tener al menos un renglon');
+  }
+
+  const { data: header, error: headErr } = await sb
+    .from('compras')
+    .select('id, estado, pagado')
+    .eq('id', params.remoteId)
+    .single();
+  if (headErr) throw new Error(headErr.message);
+  if (header?.pagado || header?.estado === 'procesada') {
+    throw new Error('Esta factura ya fue procesada y no se puede editar');
+  }
+
+  const prov = params.supplierName.trim().split(/\s+/)[0].toUpperCase();
+  const rawInv = params.invoiceNumber.trim().toUpperCase();
+  const cleanNro = rawInv.startsWith('S/N-') ? '' : rawInv;
+  const vFactura = cleanNro ? `${prov} ${cleanNro}` : prov;
+  const isoDate = params.date ? new Date(`${params.date}T12:00:00`).toISOString() : new Date().toISOString();
+  const monto = Number(
+    params.lines
+      .reduce((sum, l) => sum + Math.max(1, Math.round(l.qty)) * Math.max(0, l.costUsd), 0)
+      .toFixed(2)
+  );
+
+  // Reemplazar unicamente lineas en estado borrador asociadas a esta compra
+  const { error: delErr } = await sb
+    .from('compras_detalle')
+    .delete()
+    .eq('compra_id', params.remoteId)
+    .eq('estado', 'borrador');
+  if (delErr) throw new Error(delErr.message);
+
+  const detailRows = params.lines.map((l) => ({
+    compra_id: params.remoteId,
+    fecha: isoDate,
+    factura: vFactura,
+    codigo: l.code.trim().toUpperCase(),
+    nombre: l.description.trim().toUpperCase(),
+    unidad: Math.max(1, Math.round(l.qty)),
+    costo: Number(Math.max(0, l.costUsd).toFixed(2)),
+    lista_d: l.listPriceUsd ?? null,
+    venta_m: l.wholesalePriceUsd ?? null,
+    venta_d: l.retailPriceUsd ?? null,
+    estado: 'borrador',
+    pagado: false,
+    metodo_pago: '',
+  }));
+
+  const { error: insErr } = await sb.from('compras_detalle').insert(detailRows);
+  if (insErr) throw new Error(insErr.message);
+
+  const { error: updErr } = await sb
+    .from('compras')
+    .update({
+      proveedor: prov,
+      factura: cleanNro,
+      fecha: isoDate,
+      monto,
+      estado: 'borrador',
+      pagado: false,
+      metodo_pago: '',
+    })
+    .eq('id', params.remoteId);
+  if (updErr) throw new Error(updErr.message);
+
+  return { supplierToken: prov, cleanInvoice: cleanNro };
+}
+
 export async function markPurchasePaidInSupabase(params: {
   supplierName: string;
   invoiceNumber: string;
@@ -580,7 +657,7 @@ export async function markPurchasePaidInSupabase(params: {
   method: string;
 }): Promise<void> {
   const sb = getCapiBikerClient();
-  const cleanNro = params.invoiceNumber.startsWith('S/N-') ? '' : params.invoiceNumber;
+  const cleanNro = params.invoiceNumber.startsWith('S/N-') ? '' : params.invoiceNumber.trim();
   const { error } = await sb.rpc('marcar_compra_pagada', {
     p_proveedor: params.supplierName.trim(),
     p_nro: cleanNro,

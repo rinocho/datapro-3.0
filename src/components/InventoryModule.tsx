@@ -8,18 +8,21 @@ import {
 } from '../services/capibikerSync';
 import { AppDatabase, Product, UnitType, UserAccount } from '../types';
 import { formatMoney, uid } from '../utils/format';
-import { handleFormEnterNavigation, scrollSelectedIntoView } from '../utils/keyboard';
+import {
+  handleExcelGridKeyDown,
+  handleFormEnterNavigation,
+  scrollSelectedIntoView,
+} from '../utils/keyboard';
 
 interface InventoryModuleProps {
   db: AppDatabase;
   currentUser: UserAccount;
   onUpdateDb: (updater: (prev: AppDatabase) => AppDatabase) => void;
   onPrintSingleLabel: (product: Product) => void;
+  registerF5Handler?: (fn: (() => void) | null) => void;
   registerF6Handler: (fn: (() => void) | null) => void;
   registerEscHandler: (fn: (() => boolean) | null) => void;
 }
-
-const UNITS: UnitType[] = ['UND', 'KG', 'LT', 'CAJA', 'PAQ', 'MT'];
 
 const EMPTY_PRODUCT: Omit<Product, 'id'> = {
   code: '',
@@ -27,7 +30,7 @@ const EMPTY_PRODUCT: Omit<Product, 'id'> = {
   model: '',
   category: 'Repuestos',
   location: '',
-  unit: 'UND',
+  unit: 'UND' as UnitType,
   description: '',
   costUsd: 0,
   listPriceUsd: 0,
@@ -45,6 +48,7 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({
   currentUser,
   onUpdateDb,
   onPrintSingleLabel,
+  registerF5Handler,
   registerF6Handler,
   registerEscHandler,
 }) => {
@@ -55,6 +59,11 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({
 
   const [query, setQuery] = useState('');
   const [cursor, setCursor] = useState(0);
+  const [excelMode, setExcelMode] = useState(canEdit);
+  const [activeCell, setActiveCell] = useState<{ row: number; col: number } | null>(null);
+  const [dirtyIds, setDirtyIds] = useState<string[]>([]);
+  const [savingCell, setSavingCell] = useState(false);
+
   const [editing, setEditing] = useState<Product | null>(null);
   const [isNew, setIsNew] = useState(false);
   const [adjustTarget, setAdjustTarget] = useState<Product | null>(null);
@@ -63,16 +72,18 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({
   const [statusMsg, setStatusMsg] = useState<{ text: string; ok: boolean } | null>(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [photoBuster, setPhotoBuster] = useState(0);
+
   const containerRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const tableScrollRef = useRef<HTMLDivElement>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
+  const dirtyRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    if (!editing && !adjustTarget && !deleteTarget) {
+    if (!editing && !adjustTarget && !deleteTarget && !excelMode) {
       containerRef.current?.focus();
     }
-  }, [editing, adjustTarget, deleteTarget]);
+  }, [editing, adjustTarget, deleteTarget, excelMode]);
 
   const filtered = products.filter((p) => {
     const q = query.trim().toLowerCase();
@@ -94,7 +105,61 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({
     scrollSelectedIntoView(tableScrollRef.current);
   }, [cursor, filtered.length]);
 
+  const persistRowToSupabase = async (product: Product) => {
+    if (!product.code.trim() || !product.description.trim()) return;
+    setSavingCell(true);
+    try {
+      const saved = await saveProductToSupabase(product);
+      dirtyRef.current.delete(product.id);
+      dirtyRef.current.delete(saved.id);
+      setDirtyIds(Array.from(dirtyRef.current));
+      onUpdateDb((prev) => ({
+        ...prev,
+        products: prev.products.map((p) =>
+          p.id === product.id || p.id === saved.id ? { ...saved } : p
+        ),
+      }));
+      setStatusMsg({ text: `CELDA GUARDADA: ${saved.code}`, ok: true });
+    } catch (err) {
+      setStatusMsg({
+        text: err instanceof Error ? `ERROR SUPABASE: ${err.message}` : 'ERROR GUARDANDO CAMBIO',
+        ok: false,
+      });
+    } finally {
+      setSavingCell(false);
+    }
+  };
+
+  const flushDirtyRows = async () => {
+    const ids = Array.from(dirtyRef.current);
+    if (ids.length === 0) return;
+    setSavingCell(true);
+    let okCount = 0;
+    for (const id of ids) {
+      const target = db.products.find((p) => p.id === id);
+      if (!target) continue;
+      try {
+        await saveProductToSupabase(target);
+        dirtyRef.current.delete(id);
+        okCount += 1;
+      } catch (err) {
+        setStatusMsg({
+          text: err instanceof Error ? `ERROR EN ${target.code}: ${err.message}` : 'ERROR GUARDANDO',
+          ok: false,
+        });
+      }
+    }
+    setDirtyIds(Array.from(dirtyRef.current));
+    setSavingCell(false);
+    if (okCount > 0) {
+      setStatusMsg({ text: `${okCount} FILA(S) GUARDADAS EN SUPABASE.`, ok: true });
+    }
+  };
+
   useEffect(() => {
+    registerF5Handler?.(() => {
+      void flushDirtyRows();
+    });
     registerF6Handler(() => {
       const target = filtered[cursor];
       if (target) onPrintSingleLabel(target);
@@ -115,20 +180,93 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({
       return false;
     });
     return () => {
+      registerF5Handler?.(null);
       registerF6Handler(null);
       registerEscHandler(null);
     };
   });
 
-  const handleTableKeyDown = (e: React.KeyboardEvent) => {
+  const handleCellEdit = (
+    productId: string,
+    field: 'code' | 'reference' | 'model' | 'description' | 'costUsd' | 'wholesalePriceUsd' | 'priceUsd' | 'stock',
+    rawValue: string
+  ) => {
+    dirtyRef.current.add(productId);
+    setDirtyIds(Array.from(dirtyRef.current));
+
+    onUpdateDb((prev) => ({
+      ...prev,
+      products: prev.products.map((p) => {
+        if (p.id !== productId) return p;
+        if (field === 'code' || field === 'reference' || field === 'model' || field === 'description') {
+          return { ...p, [field]: rawValue.toUpperCase() };
+        }
+        if (field === 'stock') {
+          return { ...p, stock: Math.max(0, parseInt(rawValue, 10) || 0) };
+        }
+        const n = Math.max(0, parseFloat(rawValue) || 0);
+        return { ...p, [field]: n };
+      }),
+    }));
+  };
+
+  const toggleProductActive = async (product: Product) => {
+    if (!canEdit) return;
+    const updated: Product = { ...product, active: product.active === false };
+    onUpdateDb((prev) => ({
+      ...prev,
+      products: prev.products.map((p) => (p.id === product.id ? updated : p)),
+    }));
+    await persistRowToSupabase(updated);
+  };
+
+  const handleTableKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (editing || adjustTarget || deleteTarget) return;
+
+    if (e.key === 'F9' && canEdit) {
+      e.preventDefault();
+      setExcelMode((v) => !v);
+      return;
+    }
+
+    if (e.key === '/' && document.activeElement !== searchRef.current) {
+      const tag = (document.activeElement as HTMLElement | null)?.tagName;
+      if (tag !== 'INPUT') {
+        e.preventDefault();
+        searchRef.current?.focus();
+        return;
+      }
+    }
+
+    if (excelMode && handleExcelGridKeyDown(e, (r, c) => {
+      setCursor(r);
+      setActiveCell({ row: r, col: c });
+    })) {
+      return;
+    }
+
     if (document.activeElement === searchRef.current) {
       if (e.key === 'ArrowDown' || e.key === 'Enter') {
         e.preventDefault();
-        containerRef.current?.focus();
+        if (excelMode) {
+          const firstCell = tableScrollRef.current?.querySelector<HTMLElement>(
+            '[data-excel-row="0"][data-excel-col="0"]'
+          );
+          firstCell?.focus();
+        } else {
+          containerRef.current?.focus();
+        }
       }
       return;
     }
+
+    if ((e.key === 'F7' || e.key === 'Insert') && canEdit) {
+      e.preventDefault();
+      openNew();
+      return;
+    }
+
+    if (excelMode) return;
 
     if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -152,9 +290,6 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({
       e.preventDefault();
       setIsNew(false);
       setEditing({ ...filtered[cursor] });
-    } else if ((e.key === 'F7' || e.key === 'Insert') && canEdit) {
-      e.preventDefault();
-      openNew();
     } else if (e.key === 'F8' && canEdit && filtered[cursor]) {
       e.preventDefault();
       setAdjustTarget(filtered[cursor]);
@@ -162,9 +297,6 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({
     } else if (e.key === 'Delete' && canEdit && filtered[cursor]) {
       e.preventDefault();
       setDeleteTarget(filtered[cursor]);
-    } else if (e.key === '/') {
-      e.preventDefault();
-      searchRef.current?.focus();
     }
   };
 
@@ -267,36 +399,94 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({
     }
   };
 
+  const activeProd = filtered[cursor];
+  const colLetters = [
+    'A',
+    ...(f.extendedProductFields ? ['B'] : []),
+    'C',
+    'D',
+    ...(canSeeCost ? ['E'] : []),
+    'F',
+    'G',
+    'H',
+  ];
+
   return (
     <div
       ref={containerRef}
       tabIndex={0}
       onKeyDown={handleTableKeyDown}
-      className="flex h-full flex-col gap-2 overflow-hidden p-2 outline-none"
+      className="flex h-full flex-col gap-1.5 overflow-hidden p-2 outline-none"
     >
       <div className="dos-box-inner flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 text-xs">
         <span className="font-bold text-[#FFFF55]">
           INVENTARIO CAPIBIKER ({filtered.length})
         </span>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <input
             ref={searchRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="[/] Filtrar codigo, marca, modelo, nombre..."
-            className="w-64 px-2 py-0.5 text-xs"
+            className="w-60 px-2 py-0.5 text-xs"
           />
           {canEdit && (
-            <button
-              type="button"
-              onClick={openNew}
-              className="border border-[#55FF55] bg-[#00AA00] px-3 py-0.5 font-bold text-black"
-            >
-              [F7] + NUEVO PRODUCTO
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setExcelMode((v) => !v)}
+                className={`border px-2.5 py-0.5 font-bold ${
+                  excelMode
+                    ? 'border-[#FFFF55] bg-[#00AAAA] text-black'
+                    : 'border-[#55FFFF] bg-[#0000AA] text-[#55FFFF]'
+                }`}
+              >
+                [F9] MODO EXCEL: {excelMode ? 'ON' : 'OFF'}
+              </button>
+              {dirtyIds.length > 0 && (
+                <button
+                  type="button"
+                  disabled={savingCell}
+                  onClick={() => void flushDirtyRows()}
+                  className="border border-[#FFFF55] bg-[#AA5500] px-2.5 py-0.5 font-bold text-white"
+                >
+                  [F5] GUARDAR ({dirtyIds.length})
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={openNew}
+                className="border border-[#55FF55] bg-[#00AA00] px-3 py-0.5 font-bold text-black"
+              >
+                [F7] + NUEVO PRODUCTO
+              </button>
+            </>
           )}
         </div>
+      </div>
+
+      {/* Excel Formula / Active Cell Bar */}
+      <div className="dos-excel-formula-bar text-xs">
+        <div className="flex items-center gap-2 truncate">
+          <span className="border border-[#00AAAA] bg-[#000080] px-2 py-0.5 font-bold text-[#FFFF55]">
+            {activeCell
+              ? `${colLetters[activeCell.col] ?? 'CEL'}${activeCell.row + 1}`
+              : `FILA ${filtered.length > 0 ? cursor + 1 : 0}`}
+          </span>
+          <span className="text-[#55FFFF] truncate">
+            {activeProd
+              ? `fx: ${activeProd.code} · ${activeProd.description} (DETAL $${formatMoney(activeProd.priceUsd)} | STOCK ${activeProd.stock})`
+              : 'Sin articulos en filtro'}
+          </span>
+        </div>
+        <span className="text-[11px] text-[#AAAAAA]">
+          {savingCell
+            ? 'GUARDANDO EN SUPABASE...'
+            : excelMode
+              ? '[FLECHAS] Mover celda · [ENTER] Bajar fila · Autoguardado al salir de celda'
+              : '[ARRIBA/ABAJO] Elegir · [ENTER] Abrir ficha y foto · [F9] Activar edicion Excel'}
+        </span>
       </div>
 
       {statusMsg && (
@@ -311,20 +501,24 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({
         </div>
       )}
 
-      <div ref={tableScrollRef} className="dos-box-inner flex-1 overflow-auto">
-        <table className="w-full border-collapse text-xs">
-          <thead className="sticky top-0 bg-[#000080] text-[#55FFFF]">
-            <tr className="border-b border-[#00AAAA]">
-              <th className="px-2 py-1 text-center">FOTO</th>
-              <th className="px-2 py-1 text-left">CODIGO</th>
-              {f.extendedProductFields && <th className="px-2 py-1 text-left">MARCA</th>}
-              <th className="px-2 py-1 text-left">MODELO</th>
-              <th className="px-2 py-1 text-left">DESCRIPCION</th>
-              <th className="px-2 py-1 text-right">MAYOR</th>
-              <th className="px-2 py-1 text-right">DETAL {config.primaryCurrencySymbol}</th>
-              {f.dualCurrency && <th className="px-2 py-1 text-right">DETAL {config.secondaryCurrencySymbol}</th>}
-              <th className="px-2 py-1 text-right">STOCK</th>
-              <th className="px-2 py-1 text-center">CAT</th>
+      <div ref={tableScrollRef} data-excel-grid className="dos-box-inner flex-1 overflow-auto">
+        <table className="dos-excel-table text-xs">
+          <thead className="sticky top-0 z-10">
+            <tr>
+              <th className="dos-excel-row-num py-1">#</th>
+              <th className="px-1.5 py-1 text-center w-12">FOTO</th>
+              <th className="px-2 py-1 text-left w-28">A · CODIGO</th>
+              {f.extendedProductFields && <th className="px-2 py-1 text-left w-24">B · MARCA</th>}
+              <th className="px-2 py-1 text-left w-24">MODELO</th>
+              <th className="px-2 py-1 text-left min-w-[220px]">DESCRIPCION</th>
+              {canSeeCost && <th className="px-2 py-1 text-right w-20">COSTO</th>}
+              <th className="px-2 py-1 text-right w-20">MAYOR</th>
+              <th className="px-2 py-1 text-right w-24">DETAL {config.primaryCurrencySymbol}</th>
+              {f.dualCurrency && (
+                <th className="px-2 py-1 text-right w-24">DETAL {config.secondaryCurrencySymbol}</th>
+              )}
+              <th className="px-2 py-1 text-right w-16">STOCK</th>
+              <th className="px-2 py-1 text-center w-14">CAT</th>
               <th className="px-2 py-1 text-center">ACCIONES</th>
             </tr>
           </thead>
@@ -333,13 +527,32 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({
               const selected = idx === cursor;
               const low = f.lowStockAlerts && p.stock <= p.minStock;
               const imgUrl = getProductImageUrl(p.imageKey, config.r2PublicUrl, photoBuster);
+              const isDirty = dirtyIds.includes(p.id);
+
+              let colIdx = 0;
+              const cCode = colIdx++;
+              const cBrand = f.extendedProductFields ? colIdx++ : -1;
+              const cModel = colIdx++;
+              const cDesc = colIdx++;
+              const cCost = canSeeCost ? colIdx++ : -1;
+              const cMayor = colIdx++;
+              const cDetal = colIdx++;
+              const cStock = colIdx++;
+
+              const onCellBlur = () => {
+                if (dirtyRef.current.has(p.id)) {
+                  void persistRowToSupabase(p);
+                }
+              };
+
               return (
                 <tr
                   key={p.id}
                   onClick={() => setCursor(idx)}
-                  className={`cursor-pointer border-b border-[#003377] ${selected ? 'dos-selected-row' : 'hover:bg-[#002299]'}`}
+                  className={`${selected ? 'dos-selected-row' : ''} ${isDirty ? 'bg-[#332200]' : ''}`}
                 >
-                  <td className="px-2 py-1 text-center">
+                  <td className="dos-excel-row-num">{idx + 1}</td>
+                  <td className="px-1 py-0.5 text-center">
                     {imgUrl ? (
                       <img
                         src={imgUrl}
@@ -351,24 +564,187 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({
                       <span className="text-[10px] text-[#AAAAAA]">---</span>
                     )}
                   </td>
-                  <td className="px-2 py-1 font-bold">{p.code}</td>
-                  {f.extendedProductFields && <td className="px-2 py-1">{p.reference}</td>}
-                  <td className="px-2 py-1">{p.model || '-'}</td>
-                  <td className="px-2 py-1">{p.description}</td>
-                  <td className="px-2 py-1 text-right">{formatMoney(p.wholesalePriceUsd ?? p.priceUsd)}</td>
-                  <td className="px-2 py-1 text-right font-bold">{formatMoney(p.priceUsd)}</td>
-                  {f.dualCurrency && (
-                    <td className="px-2 py-1 text-right">{formatMoney(p.priceUsd * config.exchangeRate)}</td>
+
+                  {excelMode && canEdit ? (
+                    <>
+                      <td className="dos-excel-cell">
+                        <input
+                          type="text"
+                          data-excel-row={idx}
+                          data-excel-col={cCode}
+                          value={p.code}
+                          onFocus={() => {
+                            setCursor(idx);
+                            setActiveCell({ row: idx, col: cCode });
+                          }}
+                          onChange={(e) => handleCellEdit(p.id, 'code', e.target.value)}
+                          onBlur={onCellBlur}
+                          className="dos-excel-input font-bold"
+                        />
+                      </td>
+                      {f.extendedProductFields && (
+                        <td className="dos-excel-cell">
+                          <input
+                            type="text"
+                            data-excel-row={idx}
+                            data-excel-col={cBrand}
+                            value={p.reference}
+                            onFocus={() => {
+                              setCursor(idx);
+                              setActiveCell({ row: idx, col: cBrand });
+                            }}
+                            onChange={(e) => handleCellEdit(p.id, 'reference', e.target.value)}
+                            onBlur={onCellBlur}
+                            className="dos-excel-input"
+                          />
+                        </td>
+                      )}
+                      <td className="dos-excel-cell">
+                        <input
+                          type="text"
+                          data-excel-row={idx}
+                          data-excel-col={cModel}
+                          value={p.model ?? ''}
+                          onFocus={() => {
+                            setCursor(idx);
+                            setActiveCell({ row: idx, col: cModel });
+                          }}
+                          onChange={(e) => handleCellEdit(p.id, 'model', e.target.value)}
+                          onBlur={onCellBlur}
+                          className="dos-excel-input"
+                        />
+                      </td>
+                      <td className="dos-excel-cell">
+                        <input
+                          type="text"
+                          data-excel-row={idx}
+                          data-excel-col={cDesc}
+                          value={p.description}
+                          onFocus={() => {
+                            setCursor(idx);
+                            setActiveCell({ row: idx, col: cDesc });
+                          }}
+                          onChange={(e) => handleCellEdit(p.id, 'description', e.target.value)}
+                          onBlur={onCellBlur}
+                          className="dos-excel-input"
+                        />
+                      </td>
+                      {canSeeCost && (
+                        <td className="dos-excel-cell">
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            data-excel-row={idx}
+                            data-excel-col={cCost}
+                            value={p.costUsd}
+                            onFocus={(e) => {
+                              setCursor(idx);
+                              setActiveCell({ row: idx, col: cCost });
+                              e.target.select();
+                            }}
+                            onChange={(e) => handleCellEdit(p.id, 'costUsd', e.target.value)}
+                            onBlur={onCellBlur}
+                            className="dos-excel-input text-right"
+                          />
+                        </td>
+                      )}
+                      <td className="dos-excel-cell">
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          data-excel-row={idx}
+                          data-excel-col={cMayor}
+                          value={p.wholesalePriceUsd ?? p.priceUsd}
+                          onFocus={(e) => {
+                            setCursor(idx);
+                            setActiveCell({ row: idx, col: cMayor });
+                            e.target.select();
+                          }}
+                          onChange={(e) => handleCellEdit(p.id, 'wholesalePriceUsd', e.target.value)}
+                          onBlur={onCellBlur}
+                          className="dos-excel-input text-right"
+                        />
+                      </td>
+                      <td className="dos-excel-cell">
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          data-excel-row={idx}
+                          data-excel-col={cDetal}
+                          value={p.priceUsd}
+                          onFocus={(e) => {
+                            setCursor(idx);
+                            setActiveCell({ row: idx, col: cDetal });
+                            e.target.select();
+                          }}
+                          onChange={(e) => handleCellEdit(p.id, 'priceUsd', e.target.value)}
+                          onBlur={onCellBlur}
+                          className="dos-excel-input text-right font-bold"
+                        />
+                      </td>
+                      {f.dualCurrency && (
+                        <td className="px-2 py-1 text-right text-[#55FFFF]">
+                          {formatMoney(p.priceUsd * config.exchangeRate)}
+                        </td>
+                      )}
+                      <td className="dos-excel-cell">
+                        <input
+                          type="number"
+                          step="1"
+                          min="0"
+                          data-excel-row={idx}
+                          data-excel-col={cStock}
+                          value={p.stock}
+                          onFocus={(e) => {
+                            setCursor(idx);
+                            setActiveCell({ row: idx, col: cStock });
+                            e.target.select();
+                          }}
+                          onChange={(e) => handleCellEdit(p.id, 'stock', e.target.value)}
+                          onBlur={onCellBlur}
+                          className={`dos-excel-input text-right font-bold ${
+                            low ? 'text-[#FF5555]' : 'text-[#55FF55]'
+                          }`}
+                        />
+                      </td>
+                    </>
+                  ) : (
+                    <>
+                      <td className="px-2 py-1 font-bold">{p.code}</td>
+                      {f.extendedProductFields && <td className="px-2 py-1">{p.reference}</td>}
+                      <td className="px-2 py-1">{p.model || '-'}</td>
+                      <td className="px-2 py-1">{p.description}</td>
+                      {canSeeCost && <td className="px-2 py-1 text-right">{formatMoney(p.costUsd)}</td>}
+                      <td className="px-2 py-1 text-right">{formatMoney(p.wholesalePriceUsd ?? p.priceUsd)}</td>
+                      <td className="px-2 py-1 text-right font-bold">{formatMoney(p.priceUsd)}</td>
+                      {f.dualCurrency && (
+                        <td className="px-2 py-1 text-right">{formatMoney(p.priceUsd * config.exchangeRate)}</td>
+                      )}
+                      <td className={`px-2 py-1 text-right font-bold ${low ? 'text-[#FF5555]' : 'text-[#55FF55]'}`}>
+                        {p.stock} {low ? '(!)' : ''}
+                      </td>
+                    </>
                   )}
-                  <td className={`px-2 py-1 text-right font-bold ${low ? 'text-[#FF5555]' : 'text-[#55FF55]'}`}>
-                    {p.stock} {low ? '(!)' : ''}
-                  </td>
-                  <td className="px-2 py-1 text-center font-bold">
-                    <span className={p.active === false ? 'text-[#FF5555]' : 'text-[#55FF55]'}>
+
+                  <td className="px-1.5 py-0.5 text-center font-bold">
+                    <button
+                      type="button"
+                      disabled={!canEdit}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void toggleProductActive(p);
+                      }}
+                      className={`px-1.5 py-0.5 text-[11px] font-bold ${
+                        p.active === false ? 'bg-[#660000] text-[#FF5555]' : 'bg-[#004400] text-[#55FF55]'
+                      }`}
+                    >
                       {p.active === false ? 'OFF' : 'ON'}
-                    </span>
+                    </button>
                   </td>
-                  <td className="px-2 py-1 text-center whitespace-nowrap">
+                  <td className="px-1.5 py-0.5 text-center whitespace-nowrap">
                     {canEdit && (
                       <>
                         <button
@@ -380,18 +756,7 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({
                           }}
                           className="mr-1 bg-[#00AAAA] px-1.5 py-0.5 text-[11px] font-bold text-black"
                         >
-                          EDITAR
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setAdjustTarget(p);
-                            setAdjustVal(String(p.stock));
-                          }}
-                          className="mr-1 bg-[#FFFF55] px-1.5 py-0.5 text-[11px] font-bold text-black"
-                        >
-                          STOCK
+                          FICHA/FOTO
                         </button>
                         <button
                           type="button"
@@ -414,7 +779,7 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({
                         }}
                         className="bg-[#000080] border border-[#55FFFF] px-1.5 py-0.5 text-[11px] text-[#55FFFF]"
                       >
-                        [F6] ETIQ
+                        [F6]
                       </button>
                     )}
                   </td>

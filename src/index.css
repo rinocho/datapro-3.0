@@ -111,6 +111,94 @@ button:focus-visible {
   color: #000000 !important;
 }
 
+/* DataPro + Excel Grid */
+.dos-excel-table {
+  width: 100%;
+  border-collapse: collapse;
+  background-color: #000078;
+}
+
+.dos-excel-table thead th {
+  background-color: #000066;
+  color: #55ffff;
+  border: 1px solid #00aaaa;
+  font-weight: bold;
+  user-select: none;
+}
+
+.dos-excel-table tbody td,
+.dos-excel-table tfoot td {
+  border: 1px solid #005588;
+}
+
+.dos-excel-table tbody tr:nth-child(even) {
+  background-color: #00008c;
+}
+
+.dos-excel-table tbody tr:nth-child(odd) {
+  background-color: #000078;
+}
+
+.dos-excel-table tbody tr:hover:not(.dos-selected-row) {
+  background-color: #002299;
+}
+
+.dos-excel-row-num {
+  width: 34px;
+  min-width: 34px;
+  background-color: #000066 !important;
+  color: #55ffff !important;
+  text-align: center;
+  font-weight: bold;
+  border-right: 2px solid #00aaaa !important;
+  user-select: none;
+}
+
+.dos-excel-table td.dos-excel-cell {
+  padding: 0;
+}
+
+.dos-excel-table td.dos-excel-cell:has(> input:focus),
+.dos-excel-table td.dos-excel-cell:has(> select:focus) {
+  outline: 2px solid #ffff55;
+  outline-offset: -2px;
+  background-color: #000000;
+}
+
+.dos-excel-input {
+  width: 100%;
+  background-color: transparent;
+  border: none;
+  outline: none;
+  padding: 4px 6px;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+}
+
+.dos-excel-input:focus {
+  background-color: #000000;
+  color: #ffff55;
+  border: none;
+  outline: none;
+}
+
+.dos-selected-row .dos-excel-input:not(:focus) {
+  color: #000000;
+  font-weight: bold;
+}
+
+.dos-excel-formula-bar {
+  border: 1px solid #00aaaa;
+  background-color: #000060;
+  padding: 3px 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 /* Print-only clean isolation */
 #print-root {
   display: none;

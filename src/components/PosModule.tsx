@@ -756,19 +756,19 @@ export const PosModule: React.FC<PosModuleProps> = ({
 
       {/* Items table */}
       <div ref={tableScrollRef} className="dos-box-inner flex-1 overflow-auto">
-        <table className="w-full border-collapse text-xs">
-          <thead className="sticky top-0 bg-[#000080] text-[#55FFFF]">
-            <tr className="border-b border-[#00AAAA]">
-              <th className="px-2 py-1 text-left">#</th>
-              <th className="px-2 py-1 text-left">CODIGO</th>
-              <th className="px-2 py-1 text-left">DESCRIPCION</th>
-              <th className="px-2 py-1 text-right">CANT</th>
-              <th className="px-2 py-1 text-right">P.UNIT {config.primaryCurrencySymbol}</th>
-              {f.dualCurrency && <th className="px-2 py-1 text-right">P.UNIT {config.secondaryCurrencySymbol}</th>}
+        <table className="dos-excel-table text-xs">
+          <thead className="sticky top-0 z-10">
+            <tr>
+              <th className="dos-excel-row-num py-1">#</th>
+              <th className="px-2 py-1 text-left">A · CODIGO</th>
+              <th className="px-2 py-1 text-left">B · DESCRIPCION</th>
+              <th className="px-2 py-1 text-right">C · CANT</th>
+              <th className="px-2 py-1 text-right">D · P.UNIT {config.primaryCurrencySymbol}</th>
+              {f.dualCurrency && <th className="px-2 py-1 text-right">E · P.UNIT {config.secondaryCurrencySymbol}</th>}
               {f.posDiscounts && <th className="px-2 py-1 text-right">DESC%</th>}
               {f.taxIva && <th className="px-2 py-1 text-center">IVA</th>}
               <th className="px-2 py-1 text-right">SUBTOTAL {config.primaryCurrencySymbol}</th>
-              <th className="px-2 py-1 text-center">ACCION</th>
+              <th className="px-2 py-1 text-center">QUITAR</th>
             </tr>
           </thead>
           <tbody>
@@ -783,9 +783,9 @@ export const PosModule: React.FC<PosModuleProps> = ({
               <tr
                 key={`${line.productId}-${idx}`}
                 onClick={() => setSelectedLineIdx(idx)}
-                className={`border-b border-[#003377] ${idx === selectedLineIdx ? 'dos-selected-row' : 'hover:bg-[#002299]'}`}
+                className={idx === selectedLineIdx ? 'dos-selected-row' : ''}
               >
-                <td className="px-2 py-1">{idx + 1}</td>
+                <td className="dos-excel-row-num">{idx + 1}</td>
                 <td className="px-2 py-1 font-bold text-[#FFFF55]">{line.code}</td>
                 <td className="px-2 py-1">{line.description}</td>
                 <td className="px-2 py-1 text-right font-bold">{line.qty}</td>
@@ -804,7 +804,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                     onClick={() => removeLine(idx)}
                     className="bg-[#AA0000] px-2 py-0.5 text-[11px] font-bold text-white"
                   >
-                    QUITAR
+                    X
                   </button>
                 </td>
               </tr>
@@ -1097,9 +1097,10 @@ export const PosModule: React.FC<PosModuleProps> = ({
             </div>
 
             <div ref={webOrdersScrollRef} className="dos-box-inner flex-1 overflow-auto">
-              <table className="w-full border-collapse">
-                <thead className="sticky top-0 bg-[#000080] text-[#55FFFF]">
-                  <tr className="border-b border-[#00AAAA]">
+              <table className="dos-excel-table text-xs">
+                <thead className="sticky top-0">
+                  <tr>
+                    <th className="dos-excel-row-num py-1">#</th>
                     <th className="px-2 py-1 text-left">FECHA</th>
                     <th className="px-2 py-1 text-left">CEDULA/RIF</th>
                     <th className="px-2 py-1 text-left">CLIENTE</th>
@@ -1113,7 +1114,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                 <tbody>
                   {webOrders.length === 0 && (
                     <tr>
-                      <td colSpan={8} className="py-8 text-center text-[#AAAAAA]">
+                      <td colSpan={9} className="py-8 text-center text-[#AAAAAA]">
                         NO HAY PEDIDOS WEB REGISTRADOS TODAVIA EN SUPABASE.
                       </td>
                     </tr>
@@ -1125,10 +1126,9 @@ export const PosModule: React.FC<PosModuleProps> = ({
                         key={ord.id}
                         onClick={() => setWebOrderCursor(idx)}
                         onDoubleClick={() => loadWebOrderIntoPos(ord)}
-                        className={`cursor-pointer border-b border-[#003377] ${
-                          selected ? 'dos-selected-row' : 'hover:bg-[#002299]'
-                        }`}
+                        className={`cursor-pointer ${selected ? 'dos-selected-row' : ''}`}
                       >
+                        <td className="dos-excel-row-num">{idx + 1}</td>
                         <td className="px-2 py-1">{ord.createdAt ? ord.createdAt.slice(0, 10) : '-'}</td>
                         <td className="px-2 py-1 font-bold">{ord.doc}</td>
                         <td className="px-2 py-1">{ord.customerName}</td>

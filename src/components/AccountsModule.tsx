@@ -256,9 +256,10 @@ export const AccountsModule: React.FC<AccountsModuleProps> = ({
 
       <div className="grid flex-1 grid-cols-1 gap-2 overflow-hidden lg:grid-cols-12">
         <div ref={tableScrollRef} className="dos-box-inner overflow-auto lg:col-span-8">
-          <table className="w-full border-collapse">
-            <thead className="sticky top-0 bg-[#000080] text-[#55FFFF]">
-              <tr className="border-b border-[#00AAAA]">
+          <table className="dos-excel-table text-xs">
+            <thead className="sticky top-0">
+              <tr>
+                <th className="dos-excel-row-num py-1">#</th>
                 <th className="px-2 py-1 text-left">DOCUMENTO</th>
                 <th className="px-2 py-1 text-left">{tab === 'cxc' ? 'CLIENTE' : 'PROVEEDOR'}</th>
                 <th className="px-2 py-1 text-left">VENCE</th>
@@ -270,7 +271,14 @@ export const AccountsModule: React.FC<AccountsModuleProps> = ({
               </tr>
             </thead>
             <tbody>
-              {activeList.map((doc) => {
+              {activeList.length === 0 && (
+                <tr>
+                  <td colSpan={9} className="py-8 text-center text-[#AAAAAA]">
+                    SIN CUENTAS PENDIENTES EN ESTA PESTAÑA.
+                  </td>
+                </tr>
+              )}
+              {activeList.map((doc, idx) => {
                 const isCxc = 'clientName' in doc;
                 const docNum = isCxc ? doc.invoiceNumber : doc.supplierInvoice;
                 const partyName = isCxc ? doc.clientName : doc.supplierName;
@@ -281,8 +289,9 @@ export const AccountsModule: React.FC<AccountsModuleProps> = ({
                   <tr
                     key={doc.id}
                     onClick={() => setSelectedId(doc.id)}
-                    className={`cursor-pointer border-b border-[#003377] ${selected ? 'dos-selected-row' : 'hover:bg-[#002299]'}`}
+                    className={`cursor-pointer ${selected ? 'dos-selected-row' : ''}`}
                   >
+                    <td className="dos-excel-row-num">{idx + 1}</td>
                     <td className="px-2 py-1 font-bold">{docNum}</td>
                     <td className="px-2 py-1">{partyName}</td>
                     <td className="px-2 py-1">
