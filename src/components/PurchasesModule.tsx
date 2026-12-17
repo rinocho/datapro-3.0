@@ -55,9 +55,14 @@ export const PurchasesModule: React.FC<PurchasesModuleProps> = ({
 }) => {
   const { config, thirdParties, purchases, products } = db;
   const f = config.features;
-  const defaultSupplier = thirdParties.find((t) => t.type === 'Proveedor');
+  const suppliersList = thirdParties.filter((t) => t.type === 'Proveedor');
+  const defaultSupplier = suppliersList[0];
 
   const [supplier, setSupplier] = useState<ThirdParty | undefined>(defaultSupplier);
+  const [showNewSupplierBox, setShowNewSupplierBox] = useState(false);
+  const [newSupName, setNewSupName] = useState('');
+  const [newSupRif, setNewSupRif] = useState('');
+  const [newSupPhone, setNewSupPhone] = useState('');
   const [supplierInvoice, setSupplierInvoice] = useState('');
   const [date, setDate] = useState(todayIso());
   const [condition, setCondition] = useState<PaymentCondition>('Contado');
@@ -81,6 +86,8 @@ export const PurchasesModule: React.FC<PurchasesModuleProps> = ({
   const remoteModalRef = useRef<HTMLDivElement>(null);
   const remoteScrollRef = useRef<HTMLDivElement>(null);
   const quickCodeRef = useRef<HTMLInputElement>(null);
+  const newSupNameRef = useRef<HTMLInputElement>(null);
+  const invoiceInputRef = useRef<HTMLInputElement>(null);
 
   const draftCount = purchases.filter((p) => !p.paid || p.status === 'borrador').length;
 
@@ -106,6 +113,10 @@ export const PurchasesModule: React.FC<PurchasesModuleProps> = ({
         setShowRemoteModal(false);
         return true;
       }
+      if (showNewSupplierBox) {
+        setShowNewSupplierBox(false);
+        return true;
+      }
       return false;
     });
     return () => {
@@ -115,6 +126,55 @@ export const PurchasesModule: React.FC<PurchasesModuleProps> = ({
       registerEscHandler?.(null);
     };
   });
+
+  useEffect(() => {
+    if (!supplier && suppliersList.length > 0) {
+      setSupplier(suppliersList[0]);
+    }
+  }, [supplier, suppliersList]);
+
+  const handleCreateNewSupplier = () => {
+    const cleanName = newSupName.trim().toUpperCase();
+    if (!cleanName) {
+      setMsg({ text: 'ESCRIBA EL NOMBRE DEL NUEVO PROVEEDOR.', ok: false });
+      newSupNameRef.current?.focus();
+      return;
+    }
+    const existing = suppliersList.find(
+      (s) => s.name.trim().toUpperCase() === cleanName
+    );
+    if (existing) {
+      setSupplier(existing);
+      setShowNewSupplierBox(false);
+      setNewSupName('');
+      setNewSupRif('');
+      setNewSupPhone('');
+      setMsg({ text: `PROVEEDOR ${existing.name} SELECCIONADO.`, ok: true });
+      invoiceInputRef.current?.focus();
+      return;
+    }
+
+    const created: ThirdParty = {
+      id: uid('pr'),
+      type: 'Proveedor',
+      rif: newSupRif.trim().toUpperCase() || cleanName,
+      name: cleanName,
+      phone: newSupPhone.trim(),
+      address: '',
+      creditLimitUsd: 0,
+    };
+    onUpdateDb((prev) => ({
+      ...prev,
+      thirdParties: [...prev.thirdParties, created],
+    }));
+    setSupplier(created);
+    setShowNewSupplierBox(false);
+    setNewSupName('');
+    setNewSupRif('');
+    setNewSupPhone('');
+    setMsg({ text: `NUEVO PROVEEDOR "${created.name}" AGREGADO Y SELECCIONADO.`, ok: true });
+    setTimeout(() => invoiceInputRef.current?.focus(), 40);
+  };
 
   const addLine = (p: Product) => {
     setLines((prev) => {
@@ -589,18 +649,49 @@ export const PurchasesModule: React.FC<PurchasesModuleProps> = ({
       {/* Header Fields */}
       <div className="dos-box grid grid-cols-1 gap-2 p-2 md:grid-cols-4">
         <div className="md:col-span-2">
-          <label className="block text-[#55FFFF]">PROVEEDOR</label>
+          <label className="block text-[#55FFFF]">PROVEEDOR (ACTUALES / NUEVO)</label>
           <div className="flex gap-1">
-            <input
-              readOnly
-              value={supplier ? `${supplier.rif} - ${supplier.name}` : 'SIN PROVEEDOR'}
-              className="flex-1 px-2 py-1"
-            />
+            <select
+              value={supplier?.id ?? ''}
+              onChange={(e) => {
+                if (e.target.value === '__NEW__') {
+                  setShowNewSupplierBox(true);
+                  setTimeout(() => newSupNameRef.current?.focus(), 30);
+                  return;
+                }
+                const picked = suppliersList.find((s) => s.id === e.target.value);
+                if (picked) setSupplier(picked);
+              }}
+              className="flex-1 px-2 py-1 font-bold"
+            >
+              {supplier && !suppliersList.some((s) => s.id === supplier.id) && (
+                <option value={supplier.id}>{supplier.name}</option>
+              )}
+              {suppliersList.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}{s.rif && s.rif !== s.name ? ` (${s.rif})` : ''}
+                </option>
+              ))}
+              <option value="__NEW__">+ INGRESAR NUEVO PROVEEDOR...</option>
+            </select>
+            <button
+              type="button"
+              data-skip-enter
+              onClick={() => {
+                setShowNewSupplierBox((v) => !v);
+                setTimeout(() => newSupNameRef.current?.focus(), 30);
+              }}
+              className="border border-[#55FF55] bg-[#00AA00] px-2 font-bold text-black"
+              title="Agregar nuevo proveedor"
+            >
+              + NUEVO
+            </button>
             <button
               type="button"
               data-skip-enter
               onClick={() => onOpenSupplierSearch((s) => setSupplier(s))}
               className="border border-[#55FFFF] bg-[#00AAAA] px-2 font-bold text-black"
+              title="Buscar en directorio [F3]"
             >
               [F3]
             </button>
@@ -609,6 +700,7 @@ export const PurchasesModule: React.FC<PurchasesModuleProps> = ({
         <div>
           <label className="block text-[#55FFFF]">NRO FACTURA PROVEEDOR</label>
           <input
+            ref={invoiceInputRef}
             autoFocus={!editingDraft}
             required={!editingDraft}
             value={supplierInvoice}
@@ -635,6 +727,86 @@ export const PurchasesModule: React.FC<PurchasesModuleProps> = ({
           </div>
         </div>
       </div>
+
+      {showNewSupplierBox && (
+        <div className="dos-box-inner flex flex-wrap items-end gap-2 border border-[#55FF55] p-2">
+          <div className="flex-1 min-w-[180px]">
+            <label className="block font-bold text-[#55FF55]">NOMBRE DEL NUEVO PROVEEDOR *</label>
+            <input
+              ref={newSupNameRef}
+              type="text"
+              data-skip-arrow-nav
+              value={newSupName}
+              onChange={(e) => setNewSupName(e.target.value.toUpperCase())}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleCreateNewSupplier();
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setShowNewSupplierBox(false);
+                }
+              }}
+              placeholder="Ej: HONGJU, AUTOASIA, MOTOPARTES..."
+              className="w-full px-2 py-1 font-bold"
+            />
+          </div>
+          <div className="w-36">
+            <label className="block text-[#55FFFF]">RIF / CEDULA (OPC.)</label>
+            <input
+              type="text"
+              data-skip-arrow-nav
+              value={newSupRif}
+              onChange={(e) => setNewSupRif(e.target.value.toUpperCase())}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleCreateNewSupplier();
+                }
+              }}
+              placeholder="J-00000000-0"
+              className="w-full px-2 py-1"
+            />
+          </div>
+          <div className="w-36">
+            <label className="block text-[#55FFFF]">TELEFONO (OPC.)</label>
+            <input
+              type="text"
+              data-skip-arrow-nav
+              value={newSupPhone}
+              onChange={(e) => setNewSupPhone(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleCreateNewSupplier();
+                }
+              }}
+              placeholder="0414-0000000"
+              className="w-full px-2 py-1"
+            />
+          </div>
+          <button
+            type="button"
+            data-skip-enter
+            onClick={handleCreateNewSupplier}
+            className="border border-[#55FF55] bg-[#00AA00] px-3 py-1 font-bold text-black"
+          >
+            CREAR Y USAR [ENTER]
+          </button>
+          <button
+            type="button"
+            data-skip-enter
+            onClick={() => setShowNewSupplierBox(false)}
+            className="border border-[#AAAAAA] bg-[#AA0000] px-2.5 py-1 font-bold text-white"
+          >
+            CANCELAR
+          </button>
+        </div>
+      )}
 
       {editingDraft && (
         <div className="border border-[#FFFF55] bg-[#663300] px-2.5 py-1 font-bold text-[#FFFF55]">

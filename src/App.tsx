@@ -184,7 +184,27 @@ export default function App() {
     try {
       const snapshot = await fetchAllFromCapiBiker(db);
       updateDb((prev) => {
-        const localSuppliers = prev.thirdParties.filter((t) => t.type === 'Proveedor');
+        const localSuppliers = [...prev.thirdParties.filter((t) => t.type === 'Proveedor')];
+        for (const pur of snapshot.purchases) {
+          const supName = (pur.supplierName || '').trim().toUpperCase();
+          if (!supName || supName === 'PROVEEDOR') continue;
+          const exists = localSuppliers.some(
+            (s) =>
+              s.name.trim().toUpperCase() === supName ||
+              s.name.trim().toUpperCase().startsWith(`${supName} `)
+          );
+          if (!exists) {
+            localSuppliers.push({
+              id: `sb-sup-${supName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+              type: 'Proveedor',
+              rif: supName,
+              name: supName,
+              phone: '',
+              address: '',
+              creditLimitUsd: 0,
+            });
+          }
+        }
         const defaultWalkin =
           prev.thirdParties.find((t) => t.id === 'c-0') ?? {
             id: 'c-0',

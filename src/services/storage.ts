@@ -26,13 +26,28 @@ export const dataRepository = {
         'V-12.345.678',
         'V-99999999',
       ]);
-      const cleanedThirdParties = (parsed.thirdParties ?? fallback.thirdParties).filter(
+      const baseThirdParties = (parsed.thirdParties ?? fallback.thirdParties).filter(
         (t) =>
           t.id !== 'c-1' &&
           t.id !== 'c-2' &&
+          t.id !== 'pr-1' &&
+          t.id !== 'pr-2' &&
           !t.name.includes('INVERSIONES EL PROGRESO') &&
+          !t.name.includes('DISTRIBUIDORA MAYORISTA NACIONAL') &&
+          !t.name.includes('SUMINISTROS INTEGRALES DEL CENTRO') &&
           !deletedClientDocs.has(t.rif.trim().toUpperCase())
       );
+      const defaultSuppliers = fallback.thirdParties.filter((t) => t.type === 'Proveedor');
+      const cleanedThirdParties = [...baseThirdParties];
+      for (const sup of defaultSuppliers) {
+        if (
+          !cleanedThirdParties.some(
+            (t) => t.type === 'Proveedor' && t.name.trim().toUpperCase() === sup.name.toUpperCase()
+          )
+        ) {
+          cleanedThirdParties.push(sup);
+        }
+      }
       const cleanedInvoices = (parsed.invoices ?? fallback.invoices).filter(
         (inv) => inv.id !== 'inv-1' && inv.id !== 'inv-2'
       );
